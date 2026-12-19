@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "autoeyes",
+  "version": "${version}",
+  "name": "Auto Eyes",
+  "description": "Measures thrown Eyes of Ender automatically and prints the stronghold estimate in chat.",
+  "authors": ["Auto Eyes"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["com.autoeyes.AutoEyesClient"],
+    "modmenu": ["com.autoeyes.EyeModMenu"]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.3",
+    "minecraft": "~26.2",
+    "java": ">=25",
+    "fabric-api": "*"
+  },
+  "suggests": {
+    "modmenu": ">=20.0.5",
+    "cloth-config": ">=26.2.155"
+  }
+}

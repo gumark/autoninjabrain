@@ -1,0 +1,169 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), with each entry additionally recording the model that made the change and the validation that was run.
+
+Changes are grouped under the Keep a Changelog change type that best matches their dominant effect and ordered newest first within each type. Version headings and comparison link references are added when a release is published; none are defined yet because the workspace is not a Git checkout with a public repository URL.
+
+## [Unreleased]
+
+### Added
+
+- **2026-12-18 - Add a project .gitignore and publish the repository.**
+  - `.gitignore`: Ignored Gradle and build output, the development runtime and logs, IDE metadata, local tool metadata, and operating system files so only project sources, configuration, wrapper files, and documentation are tracked.
+  - `changelog.md`: Recorded this task and its model attribution.
+  - Model: DeepSeek V4.1 Flash (`agentrouter/deepseek-v4.1-flash`).
+  - Validation: Checked the tracked file list before committing to confirm generated directories were excluded while sources, Gradle wrapper files, documentation, and configuration were included; pushed the initial commit to `https://github.com/gumark/autoninjabrain`. A game build was not run because only `.gitignore` and changelog documentation changed.
+
+- **2026-12-15 - Add boat-assisted eye measurements.**
+  - `src/main/java/com/autoeyes/BoatAngle.java`: Added reset-yaw snapping and Minecraft mouse-sensitivity step reconstruction for boat-assisted bearings.
+  - `src/main/java/com/autoeyes/EyeCommands.java`: Registered `/boateye` for the arm-then-measure workflow after dismounting.
+  - `src/main/java/com/autoeyes/EyeSession.java`: Captured boat reset yaw and sensitivity, measured the aimed eye with its reconstructed bearing, and replaced only a matching automatic measurement by entity UUID.
+  - `src/main/java/com/autoeyes/EyeThrow.java`: Added per-measurement bearing error, boat marker, and eye UUID so solver weighting and duplicate suppression follow the measured entity.
+  - `src/main/java/com/autoeyes/EyeTracker.java`: Retained eye identity through tracking completions and allowed manual measurement to suppress the matching automatic completion.
+  - `src/main/java/com/autoeyes/StrongholdSolver.java`: Applied each throw's configured bearing error when generating corridors and scoring candidates.
+  - `src/main/java/com/autoeyes/EyeConfig.java`: Added the boat bearing error setting with a `0.01` degree default and `0.001..0.1` degree bounds.
+  - `src/main/java/com/autoeyes/ClothScreen.java`: Added the boat bearing error control to the optional settings screen.
+  - `src/main/java/com/autoeyes/ChatReporter.java`: Explained the tall-resolution aiming requirement in the armed workflow message.
+  - `src/test/java/com/autoeyes/BoatAngleTest.java`: Covered reset snapping, mouse-step reconstruction across the yaw boundary, and invalid inputs.
+  - `src/test/java/com/autoeyes/EyeConfigTest.java`: Covered the boat error default, finite bounds, and non-finite fallback.
+  - `src/test/java/com/autoeyes/EyeSessionIdentityTest.java`: Verified UUID matching removes the same eye while preserving a nearby, similarly angled distinct eye.
+  - `src/test/java/com/autoeyes/EyeTrackerTest.java`: Verified tracking completions retain the eye UUID.
+  - `src/test/java/com/autoeyes/StrongholdSolverTest.java`: Verified a boat measurement uses its per-throw bearing error.
+  - `docs/verification.md`: Documented the command sequence, aiming precision limits, identity behavior, boat setting, and remaining in-game checks against the Ninjabrain Bot guide.
+  - `AGENTS.md`: Documented the `/boateye` workflow, eye identity, configuration default, and validation expectations.
+  - `changelog.md`: Recorded this task, changed files, model attribution, and validation.
+  - Model: GPT-6 Astra (`jarvis/gpt-6-astra`).
+  - Validation: The first build run exposed an unsuitable solver-test fixture; after adjusting it, `./gradlew test --tests com.autoeyes.StrongholdSolverTest.boatMeasurementUsesItsOwnBearingError --console=plain` passed and `./gradlew build --console=plain` passed with 36 tests and packaging. Reviewed the workflow against the Ninjabrain Bot boat guide and checked documentation paths and changelog file coverage. An interactive Fabric client check was not run because no game session was available.
+
+- **2026-12-13 - Add project guidance and model-attributed change history.**
+  - `AGENTS.md`: Added a guide based on analysis of all 11 Java source files, Fabric metadata, and Gradle configuration. Documented architecture, runtime flow, numerical conventions, optional integrations, build commands, validation, and editing practices. Required every future change to be recorded in this changelog with the responsible model and validation results.
+  - `changelog.md`: Created the change history and recorded this documentation task, including model attribution for both added files.
+  - Model: GPT-6.1 Sol (`xingchi/gpt-6.1-sol`).
+  - Validation: Compared the guide against the source and build configuration; checked documented project paths, source-file coverage, model attribution, and the required change-history policy. Gradle build and in-game checks were not run because only Markdown documentation changed.
+
+### Changed
+
+- **2026-12-16 - Measure each eye over a longer baseline and only accept rays that start at the player.**
+  - `src/main/java/com/autoeyes/EyeTracker.java`: Raised the completion baseline from 3 to 8 blocks so a measurement fits most of the eye's short flight instead of its first few ticks; an eye that never covers eight blocks (a stronghold closer than that) still completes when it disappears.
+  - `src/main/java/com/autoeyes/PlayerPath.java`: Added a bounded 110-tick history of the player's X/Z positions and a `startedHere` test that accepts a fitted ray only when it passes within 0.35 blocks of one of them. The test covers the whole eye lifetime and is cleared with the tracker.
+  - `src/main/java/com/autoeyes/EyeSession.java`: Records the player's position every Overworld tick and replaces the 16-block first-sight and 2-block ray checks with the ray-origin test. `LineFit` and the solver are unchanged.
+  - `src/test/java/com/autoeyes/EyeTrackerTest.java`: Updated the completion expectations to the eight-block baseline and strengthened the reappearance check so the eye keeps flying past the threshold before it must stay suppressed.
+  - `src/test/java/com/autoeyes/PlayerPathTest.java`: Added coverage for a ray through a recorded position, a ray beside the path, movement along the path, eviction after an eye flight, and clearing.
+  - `AGENTS.md`: Documented `PlayerPath`, the eight-block baseline, and the geometric attribution rule in the source map and runtime flow.
+  - `docs/verification.md`: Documented the straight-ray geometry, the 0.35-block origin test, its limits, and the roughly one-second reporting delay.
+  - `changelog.md`: Recorded this task and its model attribution.
+  - Model: DeepSeek V4.1 Flash (`agentrouter/deepseek-v4.1-flash`).
+  - Validation: `.\gradlew.bat build --console=plain` passed; JUnit XML reports 35 tests across 7 suites with zero failures, errors, or skips, including the four vanilla-trajectory mechanics checks. `build/libs/autoeyes-26.2.jar` contains `PlayerPath` and still no `BoatEye`. No interactive Fabric client was available, so the longer measurement delay and the attribution threshold were not observed in game.
+
+- **2026-12-16 - Make `/boateye` place, board, throw, and measure by itself.**
+  - `src/main/java/com/autoeyes/BoatEye.java`: Added the automatic sequence. It finds a boat and an eye of ender in the hotbar, tries a set of pitches until the boat item's ray lands on nearby ground or water, sends that aim with the use packet, restores the player's view and syncs the restored rotation, waits for the spawned boat, boards it, and throws the eye. It reports a missing item, cramped ground, a missing boat entity, or a failed mount, and it resets on world changes.
+  - `src/main/java/com/autoeyes/EyeSession.java`: Removed the manual arm/aim state, boat reset capture, view-ray eye picking, and eye-UUID replacement. `/boateye` now delegates to `BoatEye`, and the next completed measurement within a short window is marked boat-assisted.
+  - `src/main/java/com/autoeyes/ChatReporter.java`: Replaced the arm, aim, reset, and sensitivity messages with placement, throw, and failure messages for the automatic sequence.
+  - `src/main/java/com/autoeyes/EyeThrow.java`: Dropped the per-throw bearing error and eye UUID, which the removed manual measurement was the only user of; kept the boat-assistance marker for chat wording.
+  - `src/main/java/com/autoeyes/StrongholdSolver.java`: Scores and validates every measurement with the single supplied bearing error now that no throw carries its own.
+  - `src/main/java/com/autoeyes/EyeConfig.java` and `src/main/java/com/autoeyes/ClothScreen.java`: Removed the boat bearing error field, bounds, and control. Old `autoeyes.json` files still load because Gson ignores the unknown key.
+  - `src/main/java/com/autoeyes/EyeTracker.java`: Removed the `ignore` primitive, which only the manual measurement used; reset and completion still remember identities.
+  - `src/main/java/com/autoeyes/BoatAngle.java`, `src/test/java/com/autoeyes/BoatAngleTest.java`, and `src/test/java/com/autoeyes/EyeSessionIdentityTest.java`: Deleted the reset-yaw reconstruction and the manual-measurement replacement tests with the feature they supported.
+  - `src/test/java/com/autoeyes/EyeTrackerTest.java`: Remembers finished identities through a reset instead of the removed `ignore` method, keeping the 1,024-entry cache check.
+  - `src/test/java/com/autoeyes/EyeConfigTest.java`: Dropped the boat error cases and added a check that a leftover `boatStandardDeviation` key is ignored.
+  - `src/test/java/com/autoeyes/StrongholdSolverTest.java`: Removed the per-throw boat error test that no longer has a matching solver behavior.
+  - `docs/verification.md`: Replaced the manual boat description with the automatic sequence and recorded the 26.2 placement, use-packet rotation, interaction-range, client-prediction, and chest-boat findings from `javap`.
+  - `AGENTS.md`: Documented the `BoatEye` source, the new `/boateye` flow, the removed boat setting, and the boat-sequence validation expectations.
+  - `changelog.md`: Recorded this task and its model attribution.
+  - Model: DeepSeek V4.1 Flash (`agentrouter/deepseek-v4.1-flash`).
+  - Validation: `.\gradlew.bat build --console=plain` passed; JUnit XML reports 31 tests with zero failures or errors, and the packaged `build/libs/autoeyes-26.2.jar` contains `BoatEye` and no `BoatAngle`. Inspected the 26.2 jar with `javap -c -p`: `BoatItem.use` raycasts with `getPlayerPOVHitResult` and returns success on the client without spawning, `EnderEyeItem.use` also returns success on the client without spawning, `ServerboundUseItemPacket` carries yaw/pitch that `ServerGamePacketListenerImpl.handleUseItem` snaps to before running the item, `MultiPlayerGameMode.interact` sends the boat ID and runs the ride locally, `handleInteract` ignores unknown entity IDs and allows the 1.25 to 2.5 block gap, and `AbstractBoat.setInitialPos` places the boat box above the hit block. An interactive Fabric client was not available, so placement, entity spawning, boarding, and the throw were not exercised in game.
+
+- **2026-12-15 - Adopt Keep a Changelog format and require per-change model attribution.**
+  - `AGENTS.md`: Replaced the ad-hoc dated-entry format with Keep a Changelog rules, added a dedicated model-attribution section, and documented the required bullet format.
+  - `changelog.md`: Converted the existing history to Keep a Changelog 1.1.0 structure (`Unreleased` plus `Added`/`Changed`/`Fixed` headings with nested file, model, and validation details) without dropping any recorded attribution or validation result; recorded this task.
+  - Model: DeepSeek V4.1 Flash (`agentrouter/deepseek-v4.1-flash`).
+  - Validation: Documentation-only change; inspected the resulting headings and confirmed every bullet retains a model line and validation note. Gradle build was not run because no source, resource, or build files changed.
+
+- **2026-12-15 - Set mod version to 26.2.**
+  - `gradle.properties`: Changed `mod_version` from `1.0.0` to `26.2` so the mod version matches the Minecraft version.
+  - Model: DeepSeek V4.1 Flash Fast (`Freebuff`, exact provider/model ID unavailable).
+  - Validation: `./gradlew build --console=plain` passed and produced `build/libs/autoeyes-26.2.jar`; no interactive Minecraft client was opened.
+
+- **2026-12-14 - Remove generated-code slop.**
+  - `src/main/java/com/autoeyes/LineFit.java`: Dropped the null/array-length guard on samples, which the tracker never produces, and the redundant finite check on the already finite sums. Kept the finite-sample and non-finite-fit guards that the tests rely on.
+  - `src/main/java/com/autoeyes/EyeSession.java`: Replaced the inverted `!(error <= limit)` test with an explicit NaN check so the intent is readable; added the missing comment on `MAX_START_DISTANCE`. No behavior change.
+  - `src/main/java/com/autoeyes/StrongholdSolver.java`: Shortened the class documentation and removed the inline comment that repeated it. No behavior change.
+  - Model: Buffy (`Freebuff`, exact provider/model ID unavailable).
+  - Validation: `./gradlew build --console=plain` passed; the test task ran and JUnit reports 29 tests with zero failures/errors. No in-game check was run.
+
+### Removed
+
+- **2026-12-16 - Remove `/boateye` and the boat-assisted workflow.**
+  - `src/main/java/com/autoeyes/BoatEye.java`: Deleted the tick-driven place, board, and throw sequence.
+  - `src/main/java/com/autoeyes/EyeCommands.java`: Removed the `/boateye` registration; `/eyes reset`, `/eyes undo`, and `/eyes config` are unchanged.
+  - `src/main/java/com/autoeyes/EyeSession.java`: Removed the sequence field, its tick hook and reset calls, the `boatEye` entry point, and the five-second boat-assist window.
+  - `src/main/java/com/autoeyes/EyeThrow.java`: Removed the boat-assistance flag and the constructor overload that carried it.
+  - `src/main/java/com/autoeyes/ChatReporter.java`: Removed the nine boat workflow messages and the "boat-measured" wording, so every throw reports "measured".
+  - `src/test/java/com/autoeyes/EyeConfigTest.java`: Removed the leftover boat-config-key test along with the setting it covered.
+  - `docs/verification.md`: Removed the boat-sequence section and the boat checks from the remaining runtime list.
+  - `AGENTS.md`: Removed the `BoatEye` source row, the `/boateye` runtime step, and the boat-sequence validation guidance.
+  - `changelog.md`: Recorded this removal and its model attribution.
+  - Model: DeepSeek V4.1 Flash (`agentrouter/deepseek-v4.1-flash`).
+  - Validation: `.\gradlew.bat build --console=plain` passed; JUnit XML reports 30 tests with zero failures or errors, and `build/libs/autoeyes-26.2.jar` contains no `BoatEye` class. Searched the Java sources, resources, and documentation for remaining boat references; only earlier changelog entries retain them as history. An interactive Fabric client was not available, so manual throwing and the `/eyes` commands were not exercised in game.
+
+### Fixed
+
+- **2026-12-15 - Fix boat eye selection and bound retained eye identities.**
+  - `src/main/java/com/autoeyes/EyeSession.java`: Intersect the player's view ray with eye bounding boxes and clip it at the nearest block, rejecting off-center and obscured eyes while supporting the non-pickable Eye of Ender entity.
+  - `src/main/java/com/autoeyes/EyeTracker.java`: Bound the recently finished or ignored eye UUID cache to 1,024 entries, preventing session-long growth while retaining recent duplicate suppression; clarified the class documentation.
+  - `src/test/java/com/autoeyes/EyeTrackerTest.java`: Verify the UUID cache evicts its oldest identity and continues suppressing the most recent ignored identity.
+  - `docs/verification.md`: Correct the boat aiming description to match the ray and block-occlusion behavior.
+  - `AGENTS.md`: Document the ray and block-occlusion check and bounded identity-cache behavior.
+  - `changelog.md`: Recorded this task and its model attribution.
+  - Model: GPT-6 Astra (`jarvis/gpt-6-astra`).
+  - Validation: .\gradlew.bat build --console=plain passed; test reports contain 37 tests with zero failures or errors. Inspected Minecraft 26.2 eye pickability, block clipping, and bounding-box ray APIs with javap. An interactive Fabric client check was not run because no game session was available.
+
+- **2026-12-15 - Fix chat advice rounding and zero-direction heading.**
+  - `src/main/java/com/autoeyes/ChatReporter.java`: Rounded suggested sidestep distances up instead of to the nearest ten, so advice never falls below the needed separation; cached the throw heading instead of computing it twice.
+  - `src/main/java/com/autoeyes/Angles.java`: Returned north for a zero-length direction in `headingOf` instead of letting `atan2(0, -0.0)` report south.
+  - `docs/verification.md`: Corrected the documented proximity heuristic from 13 blocks to the actual 16-block `MAX_START_DISTANCE`.
+  - Model: DeepSeek V4.1 Flash Fast (`Freebuff`, exact provider/model ID unavailable).
+  - Validation: `./gradlew build --console=plain` passed with the test task executed; no interactive Fabric client was opened.
+
+- **2026-12-15 - Fix reset, undo, and movement-origin state bugs.**
+  - `src/main/java/com/autoeyes/EyeSession.java`: Made automatic distance-based new searches discard pending tracker samples, matching reset behavior; cleared stale `finalPrinted` state when a solve returns no candidates; computed sidestep guidance from the player's throw position instead of the fitted ray centroid; printed the final stronghold message (and set `finalPrinted`) when undo restores confidence above the threshold instead of leaving it suppressed.
+  - `src/main/java/com/autoeyes/EyeTracker.java`: Cleared queued completions in `clear()` so tracker state is fully reset.
+  - `src/main/java/com/autoeyes/StrongholdSolver.java`: Added an early exit in `rawDensity` once a chunk is inside no ring, reducing prior-loop work without changing results.
+  - Model: DeepSeek V4.1 Flash Fast (`Freebuff`, exact provider/model ID unavailable).
+  - Validation: `./gradlew build --console=plain` passed with the test task executed; no interactive Fabric client was opened.
+
+- **2026-12-15 - Fix undo state and optimize solver loops.**
+  - `src/main/java/com/autoeyes/EyeSession.java`: Restored `finalPrinted` after `/eyes undo` when the remaining throws still meet the confidence threshold, so arrival detection stays active; removed the unreachable NaN check after `LineFit`; hoisted player coordinates out of the per-entity scan loop, cached `chunkPosition()`, and reused the converted angle in the sidestep calculation.
+  - `src/main/java/com/autoeyes/StrongholdSolver.java`: Removed dead zero-weight branches from `prior`, precomputed ring squared bounds and density factors, replaced per-candidate `Scored` allocations with a reusable weight array, and reordered/hoisted corridor distance and ring checks to avoid repeated work.
+  - Model: DeepSeek V4.1 Flash Fast (`Freebuff`, exact provider/model ID unavailable).
+  - Validation: `./gradlew build --console=plain` passed with the test task executed; no interactive Fabric client was opened.
+
+- **2026-12-13 - Fix eye tracking and numerical edge cases; reduce solver work.**
+  - `src/main/java/com/autoeyes/EyeTracker.java`: Extracted Minecraft-independent tracking with reusable completion storage. Wait for six distinct samples before completing a moving eye, remember handled and initially distant eyes until disappearance, and finish iteration before reporting measurements. Reset can discard samples without reacquiring the same eye.
+  - `src/main/java/com/autoeyes/EyeSession.java`: Integrated the tracker, cleared measurements on disconnect or client-level replacement, cleared stale predictions before solving, and measured automatic search-reset distance using player throw positions instead of fitted sample centers. Removed the per-tick seen-ID set.
+  - `src/main/java/com/autoeyes/StrongholdSolver.java`: Handled empty measurement lists and rejected invalid numeric inputs. Replaced the fixed 25,280-block ray cap with clipping to the stronghold region so distant players can still find candidates. Skipped repeated chunk neighborhoods, moved invariant trigonometry out of loops, used squared distances for the nearest-target bound, and selected the top three candidates without a full sort or a separate weight array while retaining normalization over all scored candidates.
+  - `src/main/java/com/autoeyes/Angles.java`: Normalized negative headings before indexing compass labels, preventing array-index errors.
+  - `src/main/java/com/autoeyes/LineFit.java`: Rejected stationary, malformed, and non-finite samples and non-finite fits so invalid bearings cannot enter the solver.
+  - `src/main/java/com/autoeyes/EyeConfig.java`: Replaced non-finite bearing-error settings with the default and centralized setting defaults and bounds.
+  - `src/main/java/com/autoeyes/ClothScreen.java`: Reused configuration constants so screen limits and defaults stay consistent with persisted configuration.
+  - `build.gradle`: Added Maven Central, JUnit Jupiter test dependencies, the platform launcher, and JUnit Platform test execution. Runtime mod dependencies remain unchanged.
+  - `gradle.properties`: Added the centralized JUnit version.
+  - `src/test/java/com/autoeyes/AnglesTest.java`: Added compass normalization, cardinal conversion, and angle-wrapping regression tests.
+  - `src/test/java/com/autoeyes/LineFitTest.java`: Added fit-direction, negative-coordinate, stationary-sample, and non-finite-sample regression tests.
+  - `src/test/java/com/autoeyes/EyeConfigTest.java`: Added non-finite JSON bearing-error and finite setting-bound regression tests without writing user configuration.
+  - `src/test/java/com/autoeyes/StrongholdSolverTest.java`: Added empty/invalid input, intersecting rays in all quadrants, distant-player, probability-ordering, and probability-normalization regression tests.
+  - `src/test/java/com/autoeyes/EyeTrackerTest.java`: Added fast-eye sample collection, reset during flight, ignored distant eyes, disappearance handling, and duplicate-position regression tests.
+  - `AGENTS.md`: Updated the source map, tracking lifecycle, solver contract and optimizations, shared configuration constants, and regression-test instructions.
+  - Model: GPT-6.1 Sol (`xingchi/gpt-6.1-sol`).
+  - Validation: The original Gradle build passed with no tests; the new numerical/configuration tests reproduced six failures before fixes. After fixes, `./gradlew build --console=plain` passed with all 16 JUnit tests. An isolated before/after Java probe compared 45 solver scenarios across three bearing-error settings, three origins, and five bearings: candidate order and probabilities matched to 12 decimal places. In one local warmed timing sample (15 measured solves), representative solver median time fell from 4.718 ms to 2.471 ms; this is a local measurement, not a general performance guarantee. Fabric client, chat, world-transition, and optional-mod present/absent checks were not run because no interactive game session was available.
+
+- **2026-12-13 - Verify Minecraft mechanics and fix settings command timing.**
+  - `src/main/java/com/autoeyes/EyeCommands.java`: Deferred command-requested settings to the end of the client tick because Minecraft closes chat after synchronous command execution. Avoided returning to the submitted chat screen and discarded pending requests after leaving the world.
+  - `src/main/java/com/autoeyes/StrongholdSolver.java`: Corrected the class documentation to describe inspiration from Ninjabrain Bot and acknowledge point-density and candidate-corridor approximations; no numerical behavior changed in this review.
+  - `src/test/java/com/autoeyes/MinecraftMechanicsTest.java`: Added checks using Minecraft 26.2's locate-position method, actual eye velocity helper, movement packet codec, and relative-position codec. Covered negative chunk corners, networked trajectory measurements and target ranking in four quadrants, low confidence with nearly parallel throws, and core class loading/command callback registration without either optional integration.
+  - `docs/verification.md`: Recorded the version-specific documentation/source comparison, the confirmed settings timing issue, exact game mechanics inspected, solver approximations, evidence limits, and remaining client checks with reference links.
+  - `AGENTS.md`: Documented deferred settings opening, approximate solver confidence, the review reference, and Minecraft-backed regression checks and their update requirements.
+  - Model: GPT-6.1 Sol (`xingchi/gpt-6.1-sol`).
+  - Validation: Compared Fabric 26.2, Mod Menu 26.2, Cloth Config, Fabric Loader 0.20.1, and pinned Ninjabrain Bot sources; inspected the exact cached Minecraft 26.2 bytecode and bundled stronghold structure/tag JSON. The first mechanics test used nearly parallel throws and failed an exact-chunk expectation while reporting only 5.7% best-candidate confidence; corrected the cross-bearing test geometry and retained the parallel case as a low-confidence check. Final `./gradlew build --console=plain` passed; JUnit XML confirms 20 tests, zero failures/errors. Inspected `build/libs/autoeyes-1.0.0.jar`: command implementation present; test and optional-library classes absent. Reviewed documentation paths and change-history coverage. An interactive Fabric client was unavailable, so real throw/chat/settings behavior and optional-mod combinations were not exercised in-game; the absent-integration check covers JVM loading and callback registration only.

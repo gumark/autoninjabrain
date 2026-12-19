@@ -1,0 +1,27 @@
+# Gradle and build output
+.gradle/
+build/
+out/
+
+# Minecraft development runtime
+run/
+logs/
+
+# IDE metadata
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+*.code-workspace
+.classpath
+.project
+.settings/
+bin/
+
+# Local tool metadata
+.freebuff/
+
+# Operating system files
+.DS_Store
+Thumbs.db
