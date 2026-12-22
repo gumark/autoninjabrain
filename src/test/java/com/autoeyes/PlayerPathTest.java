@@ -3,6 +3,7 @@ package com.autoeyes;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -51,11 +52,40 @@ class PlayerPathTest {
 	void forgetsPositionsOlderThanAnEyeFlight() {
 		PlayerPath path = new PlayerPath();
 		path.record(10, 20);
-		for (int tick = 0; tick < 110; tick++) {
+		for (int tick = 0; tick < EyeTracker.MAX_TRACKED_TICKS + 1; tick++) {
 			path.record(100, 100);
 		}
 		assertNull(path.findStart(verticalRay(10), 10, 20));
 		assertNotNull(path.findStart(verticalRay(100), 100, 100));
+	}
+
+	@Test
+	void keepsLaunchPositionUntilMaximumLengthEyeFlightCompletes() {
+		PlayerPath path = new PlayerPath();
+		EyeTracker tracker = new EyeTracker();
+		UUID id = UUID.randomUUID();
+		path.record(0, 20);
+		List<EyeTracker.Measurement> maximumFlight = List.of();
+		for (int tick = 0; tick < EyeTracker.MAX_TRACKED_TICKS; tick++) {
+			path.record(tick + 1, 20);
+			tracker.beginTick();
+			tracker.observe(id, 0, 20 + tick, 0, 20);
+			List<EyeTracker.Measurement> completed = tracker.endTick();
+			if (tick < EyeTracker.MAX_TRACKED_TICKS - 1) {
+				assertTrue(completed.isEmpty());
+			} else {
+				assertEquals(1, completed.size());
+				maximumFlight = completed;
+			}
+		}
+
+		assertEquals(1, maximumFlight.size());
+		LineFit fit = LineFit.fit(maximumFlight.get(0).samples);
+		assertNotNull(fit);
+		double[] start = path.findStart(fit, maximumFlight.get(0).playerX, maximumFlight.get(0).playerZ);
+		assertNotNull(start);
+		assertEquals(0, start[0]);
+		assertEquals(20, start[1]);
 	}
 
 	@Test

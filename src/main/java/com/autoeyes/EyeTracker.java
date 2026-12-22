@@ -9,8 +9,8 @@ import java.util.UUID;
 
 /** Collects full eye flights and suppresses recently handled identities independently of Minecraft. */
 final class EyeTracker {
-	/** Vanilla removes an eye after about 80 ticks; keep room for the full flight. */
-	private static final int MAX_SAMPLES = 128;
+	/** Bound tracking for modified servers while covering longer-than-vanilla flights. */
+	static final int MAX_TRACKED_TICKS = 128;
 	static final int MAX_FINISHED_IDS = 1024;
 	private final Map<UUID, Measurement> tracked = new LinkedHashMap<>();
 	// Eyes we are done with. An eye can leave the client entity list and come back, and
@@ -35,7 +35,11 @@ final class EyeTracker {
 			measurement = new Measurement(id, playerX, playerZ);
 			tracked.put(id, measurement);
 		}
+		boolean firstObservationThisTick = !measurement.seen;
 		measurement.seen = true;
+		if (firstObservationThisTick) {
+			measurement.trackedTicks++;
+		}
 		measurement.add(x, z);
 	}
 
@@ -43,7 +47,7 @@ final class EyeTracker {
 		Iterator<Measurement> iterator = tracked.values().iterator();
 		while (iterator.hasNext()) {
 			Measurement measurement = iterator.next();
-			if (!measurement.seen) {
+			if (!measurement.seen || measurement.trackedTicks >= MAX_TRACKED_TICKS) {
 				iterator.remove();
 				complete(measurement);
 			}
@@ -85,6 +89,7 @@ final class EyeTracker {
 		final double playerZ;
 		final List<double[]> samples = new ArrayList<>();
 		private boolean seen;
+		private int trackedTicks;
 
 		private Measurement(UUID id, double playerX, double playerZ) {
 			this.id = id;
@@ -93,7 +98,7 @@ final class EyeTracker {
 		}
 
 		private void add(double x, double z) {
-			if (samples.size() >= MAX_SAMPLES) {
+			if (samples.size() >= MAX_TRACKED_TICKS) {
 				return;
 			}
 			if (!samples.isEmpty()) {

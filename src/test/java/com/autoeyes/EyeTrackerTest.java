@@ -27,18 +27,25 @@ class EyeTrackerTest {
 	}
 
 	@Test
-	void capsSamplesForAnEyeThatOutlivesVanilla() {
+	void capsTrackingForAnEyeThatOutlivesVanilla() {
 		EyeTracker tracker = new EyeTracker();
 		UUID id = UUID.randomUUID();
+		List<EyeTracker.Measurement> maximumFlight = List.of();
 		for (int tick = 0; tick < 160; tick++) {
 			tracker.beginTick();
 			tracker.observe(id, tick, 0, 0, 0);
-			assertTrue(tracker.endTick().isEmpty());
+			List<EyeTracker.Measurement> completed = tracker.endTick();
+			if (tick < EyeTracker.MAX_TRACKED_TICKS - 1) {
+				assertTrue(completed.isEmpty());
+			} else if (tick == EyeTracker.MAX_TRACKED_TICKS - 1) {
+				assertEquals(1, completed.size());
+				assertEquals(EyeTracker.MAX_TRACKED_TICKS, completed.get(0).samples.size());
+				maximumFlight = List.copyOf(completed);
+			} else {
+				assertTrue(completed.isEmpty());
+			}
 		}
-		tracker.beginTick();
-		List<EyeTracker.Measurement> results = tracker.endTick();
-		assertEquals(1, results.size());
-		assertEquals(128, results.get(0).samples.size());
+		assertEquals(1, maximumFlight.size());
 	}
 
 	@Test

@@ -8,6 +8,17 @@ Changes are grouped under the Keep a Changelog change type that best matches the
 
 ## [Unreleased]
 
+### Fixed
+
+- **2026-12-21 - Preserve launch positions through the maximum tracked eye flight.**
+  - `src/main/java/com/autoeyes/EyeTracker.java`: Bound each eye to 128 observed ticks as well as 128 samples, completing on disappearance or at the tick cap so long-lived entities cannot outlast the player-path history.
+  - `src/main/java/com/autoeyes/PlayerPath.java`: Retain 129 positions, covering the tracker’s 128-tick observation window plus one preceding launch tick.
+  - `src/test/java/com/autoeyes/EyeTrackerTest.java` and `src/test/java/com/autoeyes/PlayerPathTest.java`: Verify that tracking completes at the cap and the launch position remains selectable while the player moves away throughout the maximum flight.
+  - `AGENTS.md` and `docs/verification.md`: Updated the observation bound, completion behavior, and remaining late-visibility limitation.
+  - `changelog.md`: Recorded this fix, its model attribution, and validation.
+  - Model: GPT-6.1 Sol (`jarvis/gpt-6.1-sol`).
+  - Validation: `PlayerPathTest.keepsLaunchPositionUntilMaximumLengthEyeFlightCompletes` failed at the launch-position assertion with the original 110-position history and passed with the 129-position history (128 observed ticks plus the preceding launch tick). `gradlew.bat build --rerun-tasks --console=plain` passed with 38 tests across 7 suites, zero failures, errors, or skips, and packaging completed. `git diff --check` passed; no in-game client check was run because no live game session was available.
+
 ### Added
 
 - **2026-12-18 - Add a project .gitignore and publish the repository.**

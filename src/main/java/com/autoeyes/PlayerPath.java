@@ -10,8 +10,8 @@ import java.util.Deque;
  * recent position belongs to someone else.
  */
 final class PlayerPath {
-	/** Slightly longer than an eye's 80-tick life, so the throw position is still here. */
-	private static final int CAPACITY = 110;
+	/** Allow one launch tick before the tracker’s full bounded observation window. */
+	private static final int CAPACITY = EyeTracker.MAX_TRACKED_TICKS + 1;
 	/**
 	 * The ray starts at the throw position itself, so only packet quantisation and
 	 * the one-tick gap between a local position and the server's copy remain. A
