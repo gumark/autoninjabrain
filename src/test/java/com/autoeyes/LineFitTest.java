@@ -71,6 +71,17 @@ class LineFitTest {
 	}
 
 	@Test
+	void projectsPointsOntoTheLine() {
+		LineFit fit = LineFit.fit(List.of(new double[]{0, 0}, new double[]{1, 1},
+				new double[]{2, 2}, new double[]{3, 3}));
+		assertNotNull(fit);
+		double[] projected = fit.project(1, 3);
+		assertEquals(2, projected[0], 1e-9);
+		assertEquals(2, projected[1], 1e-9);
+		assertEquals(0, fit.distanceTo(projected[0], projected[1]), 1e-9);
+	}
+
+	@Test
 	void rejectsStationaryAndNonFiniteSamples() {
 		assertNull(LineFit.fit(List.of(new double[]{1, 2}, new double[]{1, 2},
 				new double[]{1, 2}, new double[]{1, 2})));

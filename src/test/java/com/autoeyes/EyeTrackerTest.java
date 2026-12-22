@@ -31,7 +31,7 @@ class EyeTrackerTest {
 		EyeTracker tracker = new EyeTracker();
 		UUID id = UUID.randomUUID();
 		List<EyeTracker.Measurement> maximumFlight = List.of();
-		for (int tick = 0; tick < 160; tick++) {
+		for (int tick = 0; tick < EyeTracker.MAX_TRACKED_TICKS * 2; tick++) {
 			tracker.beginTick();
 			tracker.observe(id, tick, 0, 0, 0);
 			List<EyeTracker.Measurement> completed = tracker.endTick();
@@ -111,8 +111,9 @@ class EyeTrackerTest {
 		tracker.beginTick();
 		assertEquals(1, tracker.endTick().size());
 		// The eye comes back with enough movement for a second measurement, but its
-		// finished identity suppresses that duplicate until it disappears again.
-		for (int tick = 6; tick < 16; tick++) {
+		// finished identity suppresses that duplicate for the rest of the session,
+		// until the bounded recent-identity cache evicts it.
+		for (int tick = 6; tick < 6 + EyeTracker.MAX_TRACKED_TICKS; tick++) {
 			tracker.beginTick();
 			tracker.observe(id, tick, 0, 0, 0);
 			assertTrue(tracker.endTick().isEmpty());
@@ -157,7 +158,7 @@ class EyeTrackerTest {
 		assertEquals(1, tracker.endTick().size());
 
 		// The newest remembered identity remains suppressed during the same session.
-		for (int tick = 0; tick < 10; tick++) {
+		for (int tick = 0; tick < EyeTracker.MAX_TRACKED_TICKS; tick++) {
 			tracker.beginTick();
 			tracker.observe(newest, tick, 0, 0, 0);
 			assertTrue(tracker.endTick().isEmpty());

@@ -83,8 +83,8 @@ public class EyeSession {
 		if (fit == null) {
 			return;
 		}
-		double[] start = playerPath.findStart(fit, trackedEye.playerX, trackedEye.playerZ);
-		if (start == null) {
+		EyeThrow eyeThrow = anchoredThrow(fit, trackedEye, playerPath);
+		if (eyeThrow == null) {
 			return;
 		}
 		double error = Math.toDegrees(Math.atan2(fit.rmsResidual, fit.baseline));
@@ -92,7 +92,17 @@ public class EyeSession {
 			ChatReporter.unreliableThrow(player, trackedEye.samples.size());
 			return;
 		}
-		report(player, new EyeThrow(start[0], start[1], fit.angle, start[0], start[1]));
+		report(player, eyeThrow);
+	}
+
+	/** Anchors the validated launch candidate on the fitted ray so its origin agrees with the bearing. */
+	static EyeThrow anchoredThrow(LineFit fit, EyeTracker.Measurement trackedEye, PlayerPath playerPath) {
+		double[] start = playerPath.findStart(fit, trackedEye.playerX, trackedEye.playerZ);
+		if (start == null) {
+			return null;
+		}
+		double[] origin = fit.project(start[0], start[1]);
+		return new EyeThrow(origin[0], origin[1], fit.angle, origin[0], origin[1]);
 	}
 
 	private void report(LocalPlayer player, EyeThrow eyeThrow) {

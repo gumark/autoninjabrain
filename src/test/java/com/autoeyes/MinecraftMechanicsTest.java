@@ -102,6 +102,7 @@ class MinecraftMechanicsTest {
 		serverCodec.setBase(origin);
 		clientCodec.setBase(origin);
 		EyeTracker tracker = new EyeTracker();
+		PlayerPath playerPath = new PlayerPath();
 		UUID id = UUID.randomUUID();
 		for (int tick = 0; tick < 80; tick++) {
 			serverPosition = serverPosition.add(serverMovement);
@@ -115,6 +116,7 @@ class MinecraftMechanicsTest {
 				clientCodec.setBase(clientPosition);
 			}
 			clientPosition = clientPosition.add(clientMovement);
+			playerPath.record(origin.x, origin.z);
 			tracker.beginTick();
 			tracker.observe(id, clientPosition.x, clientPosition.z, origin.x, origin.z);
 			assertTrue(tracker.endTick().isEmpty(), "Keep tracking while the eye is in flight");
@@ -122,12 +124,15 @@ class MinecraftMechanicsTest {
 		tracker.beginTick();
 		List<EyeTracker.Measurement> completed = tracker.endTick();
 		assertEquals(1, completed.size(), "The eye should complete after its full simulated flight");
-		LineFit fit = LineFit.fit(completed.get(0).samples);
+		EyeTracker.Measurement measured = completed.get(0);
+		LineFit fit = LineFit.fit(measured.samples);
 		assertNotNull(fit);
 		double expectedBearing = Angles.bearingOf(offset.x, offset.z);
 		assertTrue(Math.abs(Angles.difference(fit.angle, expectedBearing)) < 0.05,
 				"Full networked trajectory must fit within the default bearing error");
-		return new EyeThrow(origin.x, origin.z, fit.angle, origin.x, origin.z);
+		EyeThrow eyeThrow = EyeSession.anchoredThrow(fit, measured, playerPath);
+		assertNotNull(eyeThrow, "The simulated launch position must validate the fitted ray");
+		return eyeThrow;
 	}
 
 	private static Vec3 roundTripMovement(Vec3 movement) {

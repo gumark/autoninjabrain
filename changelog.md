@@ -8,17 +8,6 @@ Changes are grouped under the Keep a Changelog change type that best matches the
 
 ## [Unreleased]
 
-### Fixed
-
-- **2026-12-21 - Preserve launch positions through the maximum tracked eye flight.**
-  - `src/main/java/com/autoeyes/EyeTracker.java`: Bound each eye to 128 observed ticks as well as 128 samples, completing on disappearance or at the tick cap so long-lived entities cannot outlast the player-path history.
-  - `src/main/java/com/autoeyes/PlayerPath.java`: Retain 129 positions, covering the tracker’s 128-tick observation window plus one preceding launch tick.
-  - `src/test/java/com/autoeyes/EyeTrackerTest.java` and `src/test/java/com/autoeyes/PlayerPathTest.java`: Verify that tracking completes at the cap and the launch position remains selectable while the player moves away throughout the maximum flight.
-  - `AGENTS.md` and `docs/verification.md`: Updated the observation bound, completion behavior, and remaining late-visibility limitation.
-  - `changelog.md`: Recorded this fix, its model attribution, and validation.
-  - Model: GPT-6.1 Sol (`jarvis/gpt-6.1-sol`).
-  - Validation: `PlayerPathTest.keepsLaunchPositionUntilMaximumLengthEyeFlightCompletes` failed at the launch-position assertion with the original 110-position history and passed with the 129-position history (128 observed ticks plus the preceding launch tick). `gradlew.bat build --rerun-tasks --console=plain` passed with 38 tests across 7 suites, zero failures, errors, or skips, and packaging completed. `git diff --check` passed; no in-game client check was run because no live game session was available.
-
 ### Added
 
 - **2026-12-18 - Add a project .gitignore and publish the repository.**
@@ -139,6 +128,27 @@ Changes are grouped under the Keep a Changelog change type that best matches the
   - Validation: `.\gradlew.bat build --console=plain` passed; JUnit XML reports 30 tests with zero failures or errors, and `build/libs/autoeyes-26.2.jar` contains no `BoatEye` class. Searched the Java sources, resources, and documentation for remaining boat references; only earlier changelog entries retain them as history. An interactive Fabric client was not available, so manual throwing and the `/eyes` commands were not exercised in game.
 
 ### Fixed
+
+- **2026-12-22 - Address PR review findings and harden launch-anchor and identity tests.**
+  - `src/main/java/com/autoeyes/LineFit.java`: Added `project` to place the validated launch estimate on the fitted ray, removing solver-origin bearing disagreement for positions accepted within the 0.35-block tolerance.
+  - `src/main/java/com/autoeyes/EyeSession.java`: Extracted `anchoredThrow` to validate and project the launch estimate in one testable step, and used it from `finish` so solver origins and throw positions stay consistent.
+  - `src/test/java/com/autoeyes/EyeTrackerTest.java`: Extended reappearance suppression and post-cap tests through another full tracking window and corrected the suppression comment.
+  - `src/test/java/com/autoeyes/PlayerPathTest.java`: Added an end-to-end launch-anchor test covering `PlayerPath` selection, projection, and missing-path rejection.
+  - `src/test/java/com/autoeyes/LineFitTest.java`: Added projection coverage for the fitted ray.
+  - `src/test/java/com/autoeyes/MinecraftMechanicsTest.java`: Updated simulated vanilla flights to record the player path and use production launch anchoring instead of constructing throws from ground-truth origins.
+  - `AGENTS.md` and `docs/verification.md`: Documented projection onto the fitted ray, clarified the shared launch/player position wording, corrected stale release-check timing and eight-block wording, and stated the 128-tick modified-server delay.
+  - `changelog.md`: Merged the duplicate `### Fixed` sections and recorded this task, its model attribution, and validation.
+  - Model: DeepSeek V4.1 Flash 1214 Free (`opencode/deepseek-v4.1-flash-free`).
+  - Validation: `.\gradlew.bat build --rerun-tasks --console=plain` passed; JUnit XML reports 40 tests across 7 suites with zero failures, errors, or skips, and packaging completed. `git diff --check` reported no whitespace errors. No interactive Fabric client check was run because no live game session was available.
+
+- **2026-12-21 - Preserve launch positions through the maximum tracked eye flight.**
+  - `src/main/java/com/autoeyes/EyeTracker.java`: Bound each eye to 128 observed ticks as well as 128 samples, completing on disappearance or at the tick cap so long-lived entities cannot outlast the player-path history.
+  - `src/main/java/com/autoeyes/PlayerPath.java`: Retain 129 positions, covering the tracker’s 128-tick observation window plus one preceding launch tick.
+  - `src/test/java/com/autoeyes/EyeTrackerTest.java` and `src/test/java/com/autoeyes/PlayerPathTest.java`: Verify that tracking completes at the cap and the launch position remains selectable while the player moves away throughout the maximum flight.
+  - `AGENTS.md` and `docs/verification.md`: Updated the observation bound, completion behavior, and remaining late-visibility limitation.
+  - `changelog.md`: Recorded this fix, its model attribution, and validation.
+  - Model: GPT-6.1 Sol (`jarvis/gpt-6.1-sol`).
+  - Validation: `PlayerPathTest.keepsLaunchPositionUntilMaximumLengthEyeFlightCompletes` failed at the launch-position assertion with the original 110-position history and passed with the 129-position history (128 observed ticks plus the preceding launch tick). `gradlew.bat build --rerun-tasks --console=plain` passed with 38 tests across 7 suites, zero failures, errors, or skips, and packaging completed. `git diff --check` passed; no in-game client check was run because no live game session was available.
 
 - **2026-12-21 - Remove dead ray-origin helper and release discarded eye state immediately.**
   - `src/main/java/com/autoeyes/PlayerPath.java`: Removed the unused `startedHere` method now that the session validates and locates rays through `findStart`.

@@ -28,6 +28,14 @@ public final class LineFit {
 		return Math.abs((px - x) * dirZ - (pz - z) * dirX);
 	}
 
+	/** Projects a point onto the fitted line, preserving its position along the line. */
+	public double[] project(double px, double pz) {
+		double dirX = -Math.sin(Math.toRadians(angle));
+		double dirZ = Math.cos(Math.toRadians(angle));
+		double offset = (px - x) * dirZ - (pz - z) * dirX;
+		return new double[]{px - offset * dirZ, pz + offset * dirX};
+	}
+
 	/** Returns null when the samples cannot support a reliable line. */
 	public static LineFit fit(List<double[]> samples) {
 		int n = samples.size();

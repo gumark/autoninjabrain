@@ -49,6 +49,34 @@ class PlayerPathTest {
 	}
 
 	@Test
+	void anchorsMeasurementAtValidatedLaunchPositionProjectedOntoFittedRay() {
+		PlayerPath path = new PlayerPath();
+		path.record(10.3, 20);
+
+		EyeTracker tracker = new EyeTracker();
+		UUID id = UUID.randomUUID();
+		for (int tick = 0; tick < 8; tick++) {
+			tracker.beginTick();
+			tracker.observe(id, 10, 20 + tick * 0.5, 12, 24);
+			assertTrue(tracker.endTick().isEmpty());
+		}
+		tracker.beginTick();
+		List<EyeTracker.Measurement> completed = tracker.endTick();
+		assertEquals(1, completed.size());
+
+		LineFit fit = LineFit.fit(completed.get(0).samples);
+		assertNotNull(fit);
+		EyeThrow measured = EyeSession.anchoredThrow(fit, completed.get(0), path);
+		assertNotNull(measured);
+		assertEquals(10, measured.x, 1e-9);
+		assertEquals(20, measured.z, 1e-9);
+		assertEquals(10, measured.playerX, 1e-9);
+		assertEquals(20, measured.playerZ, 1e-9);
+		assertEquals(fit.angle, measured.angle);
+		assertNull(EyeSession.anchoredThrow(fit, completed.get(0), new PlayerPath()));
+	}
+
+	@Test
 	void forgetsPositionsOlderThanAnEyeFlight() {
 		PlayerPath path = new PlayerPath();
 		path.record(10, 20);
