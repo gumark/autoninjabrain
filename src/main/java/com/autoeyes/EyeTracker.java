@@ -36,9 +36,6 @@ final class EyeTracker {
 			tracked.put(id, measurement);
 		}
 		measurement.seen = true;
-		if (measurement.done) {
-			return;
-		}
 		measurement.add(x, z);
 	}
 
@@ -56,19 +53,15 @@ final class EyeTracker {
 	}
 
 	private void complete(Measurement measurement) {
-		if (!measurement.done) {
-			measurement.done = true;
-			completed.add(measurement);
-		}
+		completed.add(measurement);
 		rememberFinished(measurement.id);
 	}
 
 	void discardMeasurements() {
 		for (Measurement measurement : tracked.values()) {
-			measurement.done = true;
-			measurement.samples.clear();
 			rememberFinished(measurement.id);
 		}
+		tracked.clear();
 	}
 
 	private void rememberFinished(UUID id) {
@@ -92,7 +85,6 @@ final class EyeTracker {
 		final double playerZ;
 		final List<double[]> samples = new ArrayList<>();
 		private boolean seen;
-		private boolean done;
 
 		private Measurement(UUID id, double playerX, double playerZ) {
 			this.id = id;

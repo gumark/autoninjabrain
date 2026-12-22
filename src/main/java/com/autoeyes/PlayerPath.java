@@ -27,15 +27,6 @@ final class PlayerPath {
 		}
 	}
 
-	boolean startedHere(LineFit fit) {
-		for (double[] position : positions) {
-			if (fit.distanceTo(position[0], position[1]) <= MAX_OFFSET) {
-				return true;
-			}
-		}
-		return false;
-	}
-
 	/** Finds the valid recorded position nearest the player's position when tracking began. */
 	double[] findStart(LineFit fit, double firstPlayerX, double firstPlayerZ) {
 		double bestDistanceSq = Double.POSITIVE_INFINITY;

@@ -129,6 +129,14 @@ Changes are grouped under the Keep a Changelog change type that best matches the
 
 ### Fixed
 
+- **2026-12-21 - Remove dead ray-origin helper and release discarded eye state immediately.**
+  - `src/main/java/com/autoeyes/PlayerPath.java`: Removed the unused `startedHere` method now that the session validates and locates rays through `findStart`.
+  - `src/main/java/com/autoeyes/EyeTracker.java`: Made `discardMeasurements` record pending eye identities in the bounded cache and clear the tracked map immediately, removing the redundant `done` flag; reset and arrival no longer retain discarded measurements until the eyes disappear.
+  - `src/test/java/com/autoeyes/PlayerPathTest.java`: Updated origin-validation assertions to use `findStart`, including checking the selected launch coordinates.
+  - `changelog.md`: Recorded this cleanup and its model attribution.
+  - Model: DeepSeek V4.1 Flash (`agentrouter/deepseek-v4.1-flash`).
+  - Validation: `.\gradlew.bat build --rerun-tasks --console=plain` passed; JUnit XML reports 37 tests across 7 suites with zero failures, errors, or skips. No interactive Fabric client check was run because no live game session was available.
+
 - **2026-12-15 - Fix boat eye selection and bound retained eye identities.**
   - `src/main/java/com/autoeyes/EyeSession.java`: Intersect the player's view ray with eye bounding boxes and clip it at the nearest block, rejecting off-center and obscured eyes while supporting the non-pickable Eye of Ender entity.
   - `src/main/java/com/autoeyes/EyeTracker.java`: Bound the recently finished or ignored eye UUID cache to 1,024 entries, preventing session-long growth while retaining recent duplicate suppression; clarified the class documentation.

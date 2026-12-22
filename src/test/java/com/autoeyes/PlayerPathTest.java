@@ -11,7 +11,7 @@ class PlayerPathTest {
 	void acceptsARayThroughARecentPosition() {
 		PlayerPath path = new PlayerPath();
 		path.record(10, 20);
-		assertTrue(path.startedHere(verticalRay(10)));
+		assertNotNull(path.findStart(verticalRay(10), 10, 20));
 	}
 
 	@Test
@@ -19,7 +19,7 @@ class PlayerPathTest {
 		PlayerPath path = new PlayerPath();
 		path.record(10, 20);
 		path.record(10.5, 24);
-		assertFalse(path.startedHere(verticalRay(12)));
+		assertNull(path.findStart(verticalRay(12), 10, 24));
 	}
 
 	@Test
@@ -29,7 +29,10 @@ class PlayerPathTest {
 			path.record(10 + tick, 20 + 2.0 * tick);
 		}
 		// The last recorded position lies on a ray 48 blocks east and 38 north of the first.
-		assertTrue(path.startedHere(verticalRay(29)));
+		double[] start = path.findStart(verticalRay(29), 29, 58);
+		assertNotNull(start);
+		assertEquals(29, start[0]);
+		assertEquals(58, start[1]);
 	}
 
 	@Test
@@ -51,8 +54,8 @@ class PlayerPathTest {
 		for (int tick = 0; tick < 110; tick++) {
 			path.record(100, 100);
 		}
-		assertFalse(path.startedHere(verticalRay(10)));
-		assertTrue(path.startedHere(verticalRay(100)));
+		assertNull(path.findStart(verticalRay(10), 10, 20));
+		assertNotNull(path.findStart(verticalRay(100), 100, 100));
 	}
 
 	@Test
@@ -60,7 +63,7 @@ class PlayerPathTest {
 		PlayerPath path = new PlayerPath();
 		path.record(10, 20);
 		path.clear();
-		assertFalse(path.startedHere(verticalRay(10)));
+		assertNull(path.findStart(verticalRay(10), 10, 20));
 	}
 
 	/** A due-south ray at the given X, long enough to fit. */
