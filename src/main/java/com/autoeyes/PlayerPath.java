@@ -36,6 +36,25 @@ final class PlayerPath {
 		return false;
 	}
 
+	/** Finds the valid recorded position nearest the player's position when tracking began. */
+	double[] findStart(LineFit fit, double firstPlayerX, double firstPlayerZ) {
+		double bestDistanceSq = Double.POSITIVE_INFINITY;
+		double[] best = null;
+		for (double[] position : positions) {
+			if (fit.distanceTo(position[0], position[1]) > MAX_OFFSET) {
+				continue;
+			}
+			double dx = position[0] - firstPlayerX;
+			double dz = position[1] - firstPlayerZ;
+			double distanceSq = dx * dx + dz * dz;
+			if (distanceSq < bestDistanceSq) {
+				bestDistanceSq = distanceSq;
+				best = position;
+			}
+		}
+		return best == null ? null : new double[]{best[0], best[1]};
+	}
+
 	void clear() {
 		positions.clear();
 	}

@@ -117,17 +117,17 @@ class MinecraftMechanicsTest {
 			clientPosition = clientPosition.add(clientMovement);
 			tracker.beginTick();
 			tracker.observe(id, clientPosition.x, clientPosition.z, origin.x, origin.z);
-			List<EyeTracker.Measurement> completed = tracker.endTick();
-			if (!completed.isEmpty()) {
-				LineFit fit = LineFit.fit(completed.get(0).samples);
-				assertNotNull(fit);
-				double expectedBearing = Angles.bearingOf(offset.x, offset.z);
-				assertTrue(Math.abs(Angles.difference(fit.angle, expectedBearing)) < 0.05,
-						"Networked trajectory must fit within the default bearing error");
-				return new EyeThrow(fit.x, fit.z, fit.angle, origin.x, origin.z);
-			}
+			assertTrue(tracker.endTick().isEmpty(), "Keep tracking while the eye is in flight");
 		}
-		throw new AssertionError("The vanilla trajectory never produced a measurement");
+		tracker.beginTick();
+		List<EyeTracker.Measurement> completed = tracker.endTick();
+		assertEquals(1, completed.size(), "The eye should complete after its full simulated flight");
+		LineFit fit = LineFit.fit(completed.get(0).samples);
+		assertNotNull(fit);
+		double expectedBearing = Angles.bearingOf(offset.x, offset.z);
+		assertTrue(Math.abs(Angles.difference(fit.angle, expectedBearing)) < 0.05,
+				"Full networked trajectory must fit within the default bearing error");
+		return new EyeThrow(origin.x, origin.z, fit.angle, origin.x, origin.z);
 	}
 
 	private static Vec3 roundTripMovement(Vec3 movement) {

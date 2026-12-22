@@ -80,7 +80,11 @@ public class EyeSession {
 
 	private void finish(LocalPlayer player, EyeTracker.Measurement trackedEye) {
 		LineFit fit = LineFit.fit(trackedEye.samples);
-		if (fit == null || !playerPath.startedHere(fit)) {
+		if (fit == null) {
+			return;
+		}
+		double[] start = playerPath.findStart(fit, trackedEye.playerX, trackedEye.playerZ);
+		if (start == null) {
 			return;
 		}
 		double error = Math.toDegrees(Math.atan2(fit.rmsResidual, fit.baseline));
@@ -88,7 +92,7 @@ public class EyeSession {
 			ChatReporter.unreliableThrow(player, trackedEye.samples.size());
 			return;
 		}
-		report(player, new EyeThrow(fit.x, fit.z, fit.angle, trackedEye.playerX, trackedEye.playerZ));
+		report(player, new EyeThrow(start[0], start[1], fit.angle, start[0], start[1]));
 	}
 
 	private void report(LocalPlayer player, EyeThrow eyeThrow) {

@@ -33,6 +33,18 @@ class PlayerPathTest {
 	}
 
 	@Test
+	void estimatesLaunchFromTheValidPositionNearestFirstSeenPlayerPosition() {
+		PlayerPath path = new PlayerPath();
+		path.record(10, 20);
+		path.record(10, 24);
+		path.record(10, 28);
+		double[] start = path.findStart(verticalRay(10), 10, 27.5);
+		assertNotNull(start);
+		assertEquals(10, start[0]);
+		assertEquals(28, start[1]);
+	}
+
+	@Test
 	void forgetsPositionsOlderThanAnEyeFlight() {
 		PlayerPath path = new PlayerPath();
 		path.record(10, 20);

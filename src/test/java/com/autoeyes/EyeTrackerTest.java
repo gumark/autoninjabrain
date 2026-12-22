@@ -9,20 +9,36 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class EyeTrackerTest {
 	@Test
-	void waitsForALongBaselineBeforeReportingAnEye() {
+	void collectsTheWholeFlightBeforeReportingAnEye() {
 		EyeTracker tracker = new EyeTracker();
 		UUID id = UUID.randomUUID();
-		for (int tick = 0; tick < 10; tick++) {
+		for (int tick = 0; tick < 30; tick++) {
 			tracker.beginTick();
 			tracker.observe(id, tick, 0, 10, 20);
-			List<EyeTracker.Measurement> results = tracker.endTick();
-			assertEquals(tick == 8 ? 1 : 0, results.size());
-			if (tick == 8) {
-				assertEquals(9, results.get(0).samples.size());
-				assertEquals(id, results.get(0).id);
-				assertEquals(10, results.get(0).playerX);
-			}
+			assertTrue(tracker.endTick().isEmpty());
 		}
+		tracker.beginTick();
+		List<EyeTracker.Measurement> results = tracker.endTick();
+		assertEquals(1, results.size());
+		assertEquals(30, results.get(0).samples.size());
+		assertEquals(id, results.get(0).id);
+		assertEquals(10, results.get(0).playerX);
+		assertEquals(29, LineFit.fit(results.get(0).samples).baseline, 1e-9);
+	}
+
+	@Test
+	void capsSamplesForAnEyeThatOutlivesVanilla() {
+		EyeTracker tracker = new EyeTracker();
+		UUID id = UUID.randomUUID();
+		for (int tick = 0; tick < 160; tick++) {
+			tracker.beginTick();
+			tracker.observe(id, tick, 0, 0, 0);
+			assertTrue(tracker.endTick().isEmpty());
+		}
+		tracker.beginTick();
+		List<EyeTracker.Measurement> results = tracker.endTick();
+		assertEquals(1, results.size());
+		assertEquals(128, results.get(0).samples.size());
 	}
 
 	@Test
@@ -87,7 +103,8 @@ class EyeTrackerTest {
 		}
 		tracker.beginTick();
 		assertEquals(1, tracker.endTick().size());
-		// The eye comes back with enough movement to complete a second measurement.
+		// The eye comes back with enough movement for a second measurement, but its
+		// finished identity suppresses that duplicate until it disappears again.
 		for (int tick = 6; tick < 16; tick++) {
 			tracker.beginTick();
 			tracker.observe(id, tick, 0, 0, 0);
@@ -127,8 +144,10 @@ class EyeTrackerTest {
 		for (int tick = 0; tick < 10; tick++) {
 			tracker.beginTick();
 			tracker.observe(oldest, tick, 0, 0, 0);
-			assertEquals(tick == 8 ? 1 : 0, tracker.endTick().size());
+			assertTrue(tracker.endTick().isEmpty());
 		}
+		tracker.beginTick();
+		assertEquals(1, tracker.endTick().size());
 
 		// The newest remembered identity remains suppressed during the same session.
 		for (int tick = 0; tick < 10; tick++) {
@@ -149,7 +168,10 @@ class EyeTrackerTest {
 			tracker.beginTick();
 			tracker.observe(id, 40 + tick, 40, 100, 100);
 			measurements = tracker.endTick();
+			assertTrue(measurements.isEmpty());
 		}
+		tracker.beginTick();
+		measurements = tracker.endTick();
 		assertEquals(1, measurements.size());
 		assertEquals(100, measurements.get(0).playerX);
 		assertEquals(100, measurements.get(0).playerZ);
@@ -163,4 +185,3 @@ class EyeTrackerTest {
 		tracker.endTick();
 	}
 }
-

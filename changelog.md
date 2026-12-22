@@ -45,6 +45,25 @@ Changes are grouped under the Keep a Changelog change type that best matches the
 
 ### Changed
 
+- **2026-12-21 - Fit each eye's full observed flight before reporting its bearing.**
+  - `src/main/java/com/autoeyes/EyeTracker.java`: Continue sampling after the former eight-block threshold and complete only when the eye disappears, using a 128-sample cap for modified lifetimes.
+  - `src/test/java/com/autoeyes/EyeTrackerTest.java`: Verify that a long flight is retained in full, completes on disappearance, and is bounded for modified lifetimes.
+  - `src/test/java/com/autoeyes/MinecraftMechanicsTest.java`: Exercise line fitting and solving with the full simulated 80-tick vanilla eye flight.
+  - `src/test/java/com/autoeyes/PlayerPathTest.java`: Verify launch estimation chooses the valid recorded position closest to the first-seen player position.
+  - `AGENTS.md` and `docs/verification.md`: Document full-flight sampling, the report delay, sample cap, and validation expectation.
+  - `changelog.md`: Recorded this task and its model attribution.
+  - Model: GPT-6 Astra (`jarvis/gpt-6-astra`).
+  - Validation: The initial test run exposed two tests still expecting early eight-block completion; updated them for disappearance-based completion. A follow-up compile found NUL bytes appended to `EyeTrackerTest.java`, which were removed. Final `./gradlew.bat test --console=plain` and `./gradlew.bat build --console=plain` passed. No interactive client check was run because no live game session was available.
+
+- **2026-12-20 - Anchor each measured bearing at the estimated launch position.**
+  - `src/main/java/com/autoeyes/PlayerPath.java`: Select the recorded player position on the fitted ray that is closest to the player's first-seen position, providing a launch estimate for the measurement.
+  - `src/main/java/com/autoeyes/EyeSession.java`: Use the selected launch position as the eye ray origin and player throw position, so solver bearings and distance resets use the same position.
+  - `src/main/java/com/autoeyes/EyeThrow.java`: Clarify that the stored X/Z position is the estimated launch position.
+  - `AGENTS.md` and `docs/verification.md`: Document the launch-origin selection, its solver use, and remaining timing error.
+  - `changelog.md`: Recorded this task and its model attribution.
+  - Model: GPT-6 Astra (`jarvis/gpt-6-astra`).
+  - Validation: `.\gradlew.bat compileJava --console=plain` passed. Regression tests and interactive-client checks were not run; no test run was requested, and no live game session is available.
+
 - **2026-12-16 - Measure each eye over a longer baseline and only accept rays that start at the player.**
   - `src/main/java/com/autoeyes/EyeTracker.java`: Raised the completion baseline from 3 to 8 blocks so a measurement fits most of the eye's short flight instead of its first few ticks; an eye that never covers eight blocks (a stronghold closer than that) still completes when it disappears.
   - `src/main/java/com/autoeyes/PlayerPath.java`: Added a bounded 110-tick history of the player's X/Z positions and a `startedHere` test that accepts a fitted ray only when it passes within 0.35 blocks of one of them. The test covers the whole eye lifetime and is cleared with the tracker.

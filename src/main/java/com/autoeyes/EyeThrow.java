@@ -1,6 +1,6 @@
 package com.autoeyes;
 
-/** One measured eye of ender throw. x/z is a point on the measured ray. */
+/** One measured eye of ender throw. x/z is the estimated player position at launch. */
 public final class EyeThrow {
 	public final double x;
 	public final double z;

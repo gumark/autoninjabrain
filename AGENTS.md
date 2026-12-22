@@ -51,10 +51,10 @@ All Java source is in `src/main/java/com/autoeyes/`.
 | --- | --- |
 | `AutoEyesClient.java` | Client entry point; loads configuration, creates the session, and registers the end-of-client-tick callback and commands. |
 | `EyeSession.java` | Records the player's recent positions, tracks nearby eye entities, collects samples, keeps only rays that start at the player, rejects unreliable throws, maintains measurements, invokes the solver, suggests movement, and handles reset, undo, and arrival. |
-| `EyeTracker.java` | Collects distinct samples independently of Minecraft, waits for a long enough baseline, remembers up to 1024 recently handled eyes, and queues completions before callbacks run. |
-| `PlayerPath.java` | Holds a bounded history of the player's X/Z positions and decides whether a fitted ray passes through one of them. |
+| `EyeTracker.java` | Collects distinct samples through the full eye flight independently of Minecraft, remembers up to 1024 recently handled eyes, and queues completions before callbacks run. |
+| `PlayerPath.java` | Holds a bounded history of the player's X/Z positions, validates fitted ray origins, and estimates the launch position from the player's first-seen position. |
 | `LineFit.java` | Fits a total-least-squares line through X/Z samples and returns its bearing, baseline, and residual error. |
-| `EyeThrow.java` | Immutable measured ray and the player's position when tracking began. |
+| `EyeThrow.java` | Immutable measured ray anchored at the estimated launch position, with the player's throw position for reset and movement guidance. |
 | `Angles.java` | Bearing conventions, wrapped angle differences, compass headings, and compass labels. |
 | `StrongholdSolver.java` | Generates candidate chunks, applies stronghold-ring and biome-snapping priors, scores measured bearings, and normalizes probabilities. |
 | `ChatReporter.java` | Builds chat messages, confidence colors, and coordinate components with copy actions. |
@@ -70,9 +70,9 @@ All Java source is in `src/main/java/com/autoeyes/`.
 ## Runtime flow and constraints
 
 1. On each client tick, `EyeSession` checks the world and dimension. Measurements are cleared on disconnect or whenever the client level instance changes; eye tracking only runs in the Overworld. The player's X/Z is recorded into `PlayerPath` on every Overworld tick.
-2. Nearby `EyeOfEnder` entities are sampled in X/Z by `EyeTracker`. An eye completes once it has at least six distinct samples and an eight-block baseline, or when it disappears; completions are reported after tracking iteration. The baseline intentionally covers most of the eye's short flight so the fitted bearing is not limited to its first fraction.
-3. A fitted ray is accepted only when `PlayerPath` proves it passes within 0.35 blocks of a position the player occupied during the eye's 110-tick history. An eye entity carries no thrower identity, so this geometric test replaces proximity: a foreign ray that close points the same way and carries the same bearing.
-4. Accepted fits become `EyeThrow` measurements. Player positions at the start of tracking determine whether `resetDistance` starts a new search. Reset and arrival discard pending samples and retain eye IDs in the bounded recent cache so an eye that briefly leaves and returns is not immediately measured twice.
+2. Nearby `EyeOfEnder` entities are sampled in X/Z by `EyeTracker` until they disappear. Completions are reported after tracking iteration, and the fit uses the full observed flight instead of stopping at an early baseline threshold. The tracker caps retained samples at 128 in case a modified server keeps an eye alive beyond vanilla's roughly 80-tick lifetime.
+3. A fitted ray is accepted only when `PlayerPath` finds a position it passes within 0.35 blocks of during the eye's 110-tick history. Among those positions, the one nearest the player's position when tracking began estimates the launch position. An eye entity carries no thrower identity, so this geometric test replaces proximity: a foreign ray that close points the same way and carries the same bearing.
+4. Accepted fits become `EyeThrow` measurements anchored at that estimated launch position, so candidate bearings are evaluated from the player's throw location instead of the fitted line's midpoint. Reset and arrival discard pending samples and retain eye IDs in the bounded recent cache so an eye that briefly leaves and returns is not immediately measured twice.
 5. The solver ranks stronghold chunks using all retained throws. Chat reports candidates, confidence, and movement suggestions. Reaching the predicted chunk clears the measurements; reset and undo are also available as commands.
 
 Preserve these conventions when changing the implementation:
@@ -83,6 +83,7 @@ Preserve these conventions when changing the implementation:
 - `StrongholdSolver.solve` returns null for empty measurements or absent candidates, and throws `IllegalArgumentException` for non-finite measurement fields or a non-finite/non-positive standard deviation. Bearing error is in degrees.
 - Candidate generation clips ray walks to the stronghold region rather than capping distance from the player. It skips repeated chunk neighborhoods; scoring selects the top three without sorting all candidates, while still normalizing over all of them.
 - Keep `Angles`, `EyeThrow`, `LineFit`, `EyeTracker`, and `StrongholdSolver` independent of Minecraft APIs so their behavior can be checked in isolation.
+- Anchor each solver measurement at the estimated launch position selected from `PlayerPath`; `LineFit`'s centroid is only a fit statistic and is not the eye's ray origin.
 - Keep expensive candidate scoring tied to measurement changes rather than running it on every client tick.
 - Fabric API is required. Mod Menu and Cloth Config are optional and declared `compileOnly`; preserve guards around optional functionality. Do not make the main client entry point require optional classes.
 - Configuration defaults and bounds are defined in `EyeConfig` and reused by `ClothScreen`. Defaults are 90% confidence, a 1000-block reset distance, and 0.05 degrees of bearing error. Non-finite bearing errors revert to the default before use or serialization.
@@ -105,7 +106,7 @@ Java 25 is required by the toolchain and compiler release settings. `settings.gr
 JUnit Jupiter regression tests live in `src/test/java/com/autoeyes/`; their version is set by `junit_version` in `gradle.properties`. They cover numerical edge cases, solver results, configuration sanitization, eye tracking, and measurements simulated with Minecraft's actual movement and packet codecs. `MinecraftMechanicsTest` bootstraps the game and reflects its private eye movement helper, so a game update may require adapting that check. A successful build runs these tests and verifies packaging; it does not verify in-game integration.
 
 - For source, resource, or build changes, run the relevant Gradle checks and report the actual outcome or blocker.
-- For numerical changes, check representative rays, angle wrapping, negative coordinates, degenerate fits, and candidate ranking/probabilities as applicable. Add focused regression tests for substantive behavior changes when useful; do not add tests that merely repeat the implementation.
+- For numerical changes, check representative rays, angle wrapping, negative coordinates, degenerate fits, and candidate ranking/probabilities as applicable. Add focused regression tests for substantive behavior changes when useful; do not add tests that merely repeat the implementation. Eye tracking changes should verify the full simulated Minecraft flight and completion on entity disappearance.
 - For session, command, chat, or settings changes, manually check the affected behavior in a Fabric client when available. Useful scenarios include a first throw, multiple throws, rejected samples, reset, undo, dimension changes, arrival, and settings persistence.
 - Optional-integration changes should be checked with the relevant mods present and absent. The current `compileOnly` declarations do not install those integrations in the development runtime automatically.
 - For documentation-only changes, verify accuracy, referenced paths, and changelog coverage. A game build is not required solely for Markdown edits.
