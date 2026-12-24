@@ -14,8 +14,19 @@ class EyeConfigTest {
 			EyeConfig config = new Gson().fromJson("{\"standardDeviation\":\"" + value + "\"}",
 					EyeConfig.class);
 			clamp(config);
-			assertEquals(0.05, config.standardDeviation, 1e-12);
+			assertEquals(EyeConfig.DEFAULT_STANDARD_DEVIATION, config.standardDeviation, 1e-12);
 		}
+	}
+
+	@Test
+	void defaultsToOneHundredthOfADegreeWithoutOverridingSavedSettings() throws Exception {
+		Gson gson = new Gson();
+		EyeConfig fresh = gson.fromJson("{}", EyeConfig.class);
+		EyeConfig saved = gson.fromJson("{\"standardDeviation\":0.05}", EyeConfig.class);
+		clamp(fresh);
+		clamp(saved);
+		assertEquals(0.01, fresh.standardDeviation, 1e-12);
+		assertEquals(0.05, saved.standardDeviation, 1e-12);
 	}
 
 	@Test

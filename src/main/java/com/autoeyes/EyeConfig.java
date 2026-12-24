@@ -14,7 +14,7 @@ public class EyeConfig {
 	static final int DEFAULT_RESET_DISTANCE = 1000;
 	static final int MIN_RESET_DISTANCE = 100;
 	static final int MAX_RESET_DISTANCE = 5000;
-	static final double DEFAULT_STANDARD_DEVIATION = 0.05;
+	static final double DEFAULT_STANDARD_DEVIATION = 0.01;
 	static final double MIN_STANDARD_DEVIATION = 0.002;
 	static final double MAX_STANDARD_DEVIATION = 1.0;
 

@@ -52,7 +52,7 @@ public final class ChatReporter {
 		double heading = eyeThrow.heading();
 		send(player, prefix()
 				.append(text("Throw " + throwNumber + " measured: bearing ", ChatFormatting.GRAY))
-				.append(text(String.format(Locale.ROOT, "%.1f", heading) + "\u00b0 ("
+				.append(text(String.format(Locale.ROOT, "%.3f", heading) + "\u00b0 ("
 						+ Angles.compass(heading) + ")", ChatFormatting.WHITE)));
 	}
 
@@ -95,13 +95,27 @@ public final class ChatReporter {
 				.append(text(percent(best.probability) + " confident", ChatFormatting.GREEN)));
 	}
 
-	public static void suggestNextThrow(LocalPlayer player, double distance, String side) {
-		// Round up so the suggested move is never shorter than the needed separation.
-		double rounded = Math.min(600.0, Math.max(16.0, Math.ceil(distance / 10.0) * 10.0));
-		send(player, prefix()
-				.append(text("Confidence is low. Move about ", ChatFormatting.YELLOW))
-				.append(text(Math.round(rounded) + " blocks to your " + side, ChatFormatting.WHITE))
-				.append(text(" and throw again.", ChatFormatting.YELLOW)));
+	public static void suggestNextThrow(LocalPlayer player, ThrowGuidance destination) {
+		double dx = destination.x() - player.getX();
+		double dz = destination.z() - player.getZ();
+		long distance = Math.round(Math.hypot(dx, dz));
+		MutableComponent message = prefix().append(text("Throw again near ", ChatFormatting.YELLOW))
+				.append(coords(destination.x(), destination.z()));
+		if (distance > 0) {
+			message.append(text(" (" + distance + " blocks " + Angles.compass(Angles.headingOf(dx, dz))
+					+ ")", ChatFormatting.WHITE));
+		}
+		send(player, message);
+	}
+
+	public static void conflictingThrow(LocalPlayer player) {
+		send(player, prefix().append(text("That eye disagrees with earlier throws. Kept the previous search. "
+				+ "Move sideways and throw again to check for a different stronghold.", ChatFormatting.YELLOW)));
+	}
+
+	public static void switchedTarget(LocalPlayer player) {
+		send(player, prefix().append(text("The last two eyes point to a different stronghold. "
+				+ "Started a new search with those throws.", ChatFormatting.YELLOW)));
 	}
 
 	public static void undoGuess(LocalPlayer player, StrongholdSolver.Candidate best) {
@@ -117,7 +131,7 @@ public final class ChatReporter {
 
 	public static void unreliableThrow(LocalPlayer player, int samples) {
 		send(player, prefix().append(text("That eye could not be measured reliably (" + samples
-				+ " good samples). Move less and throw again.", ChatFormatting.RED)));
+				+ " distinct positions). Try another throw.", ChatFormatting.RED)));
 	}
 
 	public static void noCandidates(LocalPlayer player) {

@@ -29,7 +29,7 @@ class PlayerPathTest {
 		for (int tick = 0; tick < 20; tick++) {
 			path.record(10 + tick, 20 + 2.0 * tick);
 		}
-		// The last recorded position lies on a ray 48 blocks east and 38 north of the first.
+		// The last recorded position lies 19 blocks east and 38 south of the first.
 		double[] start = path.findStart(verticalRay(29), 29, 58);
 		assertNotNull(start);
 		assertEquals(29, start[0]);
@@ -37,7 +37,7 @@ class PlayerPathTest {
 	}
 
 	@Test
-	void estimatesLaunchFromTheValidPositionNearestFirstSeenPlayerPosition() {
+	void selectsTheValidPositionNearestTheLaunchPosition() {
 		PlayerPath path = new PlayerPath();
 		path.record(10, 20);
 		path.record(10, 24);
@@ -49,15 +49,37 @@ class PlayerPathTest {
 	}
 
 	@Test
+	void rejectsALatePositionFarFromTheUseEvenOnTheSameRay() {
+		PlayerPath path = new PlayerPath();
+		// The ray passes exactly through this later position, but it is 40 blocks
+		// from the local use and cannot serve as the launch anchor.
+		path.record(10, 60);
+		assertNull(path.findStart(verticalRay(10), 10, 20));
+	}
+
+	@Test
+	void rejectsAPositionEvenSlightlyLaterThanTheUseOnTheSameRay() {
+		PlayerPath path = new PlayerPath();
+		// The ray passes through this position, but it is over a block from the
+		// captured use position, so it is not the launch-time anchor.
+		path.record(10, 21);
+		assertNull(path.findStart(verticalRay(10), 11, 20));
+	}
+
+	@Test
 	void anchorsMeasurementAtValidatedLaunchPositionProjectedOntoFittedRay() {
 		PlayerPath path = new PlayerPath();
-		path.record(10.3, 20);
+		path.record(9.9, 20);
 
 		EyeTracker tracker = new EyeTracker();
 		UUID id = UUID.randomUUID();
-		for (int tick = 0; tick < 8; tick++) {
-			tracker.beginTick();
-			tracker.observe(id, 10, 20 + tick * 0.5, 12, 24);
+		tracker.beginTick();
+		tracker.usedEye(10, 20);
+		for (int tick = 0; tick < 13; tick++) {
+			if (tick > 0) {
+				tracker.beginTick();
+			}
+			tracker.observe(id, 10, 20 + tick, 12, 24);
 			assertTrue(tracker.endTick().isEmpty());
 		}
 		tracker.beginTick();
@@ -70,17 +92,39 @@ class PlayerPathTest {
 		assertNotNull(measured);
 		assertEquals(10, measured.x, 1e-9);
 		assertEquals(20, measured.z, 1e-9);
-		assertEquals(10, measured.playerX, 1e-9);
+		// Projecting onto the line crosses a block boundary, but the player stayed in block 9.
+		assertEquals(9.9, measured.playerX, 1e-9);
 		assertEquals(20, measured.playerZ, 1e-9);
 		assertEquals(fit.angle, measured.angle);
 		assertNull(EyeSession.anchoredThrow(fit, completed.get(0), new PlayerPath()));
 	}
 
 	@Test
+	void noisyFlightThroughTheLaunchIsRejectedEvenWithManySamples() {
+		PlayerPath path = new PlayerPath();
+		EyeTracker tracker = new EyeTracker();
+		UUID id = UUID.randomUUID();
+		path.recordUse(0, 0);
+		tracker.usedEye(0, 0);
+		for (int tick = 0; tick < 15; tick++) {
+			path.record(0, 0);
+			tracker.beginTick();
+			tracker.observe(id, tick * 0.8, tick % 2 == 0 ? 0.5 : -0.5, 0, 0);
+			assertTrue(tracker.endTick().isEmpty());
+		}
+		tracker.beginTick();
+		var flight = tracker.endTick().getFirst();
+		LineFit fit = LineFit.fit(flight.samples);
+		assertNotNull(fit);
+		assertTrue(fit.distanceTo(0, 0) < PlayerPath.MAX_OFFSET);
+		assertNull(EyeSession.anchoredThrow(fit, flight, path));
+	}
+
+	@Test
 	void forgetsPositionsOlderThanAnEyeFlight() {
 		PlayerPath path = new PlayerPath();
 		path.record(10, 20);
-		for (int tick = 0; tick < EyeTracker.MAX_TRACKED_TICKS + 1; tick++) {
+		for (int tick = 0; tick < PlayerPath.CAPACITY; tick++) {
 			path.record(100, 100);
 		}
 		assertNull(path.findStart(verticalRay(10), 10, 20));
@@ -92,12 +136,21 @@ class PlayerPathTest {
 		PlayerPath path = new PlayerPath();
 		EyeTracker tracker = new EyeTracker();
 		UUID id = UUID.randomUUID();
+		int pathTick = 0;
 		path.record(0, 20);
+		tracker.beginTick();
+		tracker.usedEye(0, 20);
+		// Wait almost the whole allowed sighting delay while the player walks away.
+		for (int i = 0; i < EyeTracker.MAX_USE_DELAY_TICKS - 1; i++) {
+			path.record(++pathTick, 20);
+			tracker.beginTick();
+			assertTrue(tracker.endTick().isEmpty());
+		}
 		List<EyeTracker.Measurement> maximumFlight = List.of();
 		for (int tick = 0; tick < EyeTracker.MAX_TRACKED_TICKS; tick++) {
-			path.record(tick + 1, 20);
+			path.record(++pathTick, 20);
 			tracker.beginTick();
-			tracker.observe(id, 0, 20 + tick, 0, 20);
+			tracker.observe(id, 0, 25 + tick * 0.25, 0, 20);
 			List<EyeTracker.Measurement> completed = tracker.endTick();
 			if (tick < EyeTracker.MAX_TRACKED_TICKS - 1) {
 				assertTrue(completed.isEmpty());
@@ -108,12 +161,22 @@ class PlayerPathTest {
 		}
 
 		assertEquals(1, maximumFlight.size());
-		LineFit fit = LineFit.fit(maximumFlight.get(0).samples);
+		EyeTracker.Measurement measurement = maximumFlight.get(0);
+		LineFit fit = LineFit.fit(measurement.samples);
 		assertNotNull(fit);
-		double[] start = path.findStart(fit, maximumFlight.get(0).playerX, maximumFlight.get(0).playerZ);
+		double[] start = path.findStart(fit, measurement.playerX, measurement.playerZ, measurement.useTick);
 		assertNotNull(start);
-		assertEquals(0, start[0]);
-		assertEquals(20, start[1]);
+		assertEquals(0, start[0], 1e-9);
+		assertEquals(20, start[1], 1e-9);
+	}
+
+	@Test
+	void laterCrossingCloseToTheUseDoesNotValidateTheLaunch() {
+		PlayerPath path = new PlayerPath();
+		path.recordUse(10.45, 20);
+		path.record(10.45, 20);
+		path.record(10, 20);
+		assertNull(path.findStart(verticalRay(10), 10.45, 20, 0));
 	}
 
 	@Test

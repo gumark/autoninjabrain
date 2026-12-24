@@ -42,7 +42,7 @@ public final class ClothScreen {
 				.setDefaultValue(EyeConfig.DEFAULT_STANDARD_DEVIATION)
 				.setMin(EyeConfig.MIN_STANDARD_DEVIATION)
 				.setMax(EyeConfig.MAX_STANDARD_DEVIATION)
-				.setTooltip(Component.literal("Measurement error used by the calculator. 0.05 fits automatic measuring."))
+				.setTooltip(Component.literal("Minimum bearing error. Short or noisy flights use a larger error."))
 				.setSaveConsumer(value -> config.standardDeviation = value)
 				.build());
 

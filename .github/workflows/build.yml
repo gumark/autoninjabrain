@@ -1,0 +1,91 @@
+name: Build and Release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Minecraft ${{ matrix.minecraft_version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - minecraft_version: '26.1.2'
+            fabric_api_version: '0.155.5+26.1.2'
+            modmenu_version: '18.0.2'
+            cloth_config_version: '26.1.170'
+          - minecraft_version: '26.2'
+            fabric_api_version: '0.161.2+26.2'
+            modmenu_version: '20.0.5'
+            cloth_config_version: '26.2.171'
+          - minecraft_version: '26.3'
+            fabric_api_version: '0.170.0+26.3'
+            modmenu_version: '21.0.3'
+            cloth_config_version: '26.3.172'
+          - minecraft_version: '26.4'
+            fabric_api_version: '0.169.4+26.4'
+            modmenu_version: '22.0.0-rc.3'
+            cloth_config_version: '26.4.173'
+          - minecraft_version: '26.4.1'
+            fabric_api_version: '0.170.1+26.4.1'
+            modmenu_version: '22.0.0-rc.3'
+            cloth_config_version: '26.4.173'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build and test
+        run: |
+          chmod +x gradlew
+          ./gradlew build --no-daemon --console=plain \
+            -Pminecraft_version=${{ matrix.minecraft_version }} \
+            -Pfabric_api_version=${{ matrix.fabric_api_version }} \
+            -Pmodmenu_version=${{ matrix.modmenu_version }} \
+            -Pcloth_config_version=${{ matrix.cloth_config_version }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: autoeyes-mc${{ matrix.minecraft_version }}
+          path: build/libs/autoeyes-*.jar
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: autoeyes-mc*
+          path: dist
+          merge-multiple: true
+
+      - name: Publish release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          ls -l dist
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/*.jar --clobber
+          else
+            gh release create "$TAG" dist/*.jar --title "Auto Eyes $TAG" --generate-notes
+          fi

@@ -1,78 +1,47 @@
 package com.autoeyes;
 
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 
 /**
  * Bayesian stronghold solver inspired by Ninjabrain Bot: a prior over
  * stronghold chunks (rings, radial density, biome snapping) times a Gaussian
  * likelihood for every measured bearing. The eye targets the chunk corner
- * (chunkX * 16, chunkZ * 16); the chat shows the chunk centre.
+ * (chunkX * 16, chunkZ * 16); chat shows local (4, 4) in that chunk.
  *
- * Probabilities are approximate: the prior uses point samples instead of
- * integration across each chunk.
+ * <p>Candidate chunks are located by scanning the row ranges of each ring that
+ * fall inside every throw's five-sigma bearing cone and nearest-stronghold
+ * distance bound. Every feasible chunk is scored at most once, so broad error
+ * settings and players far from spawn only widen those row ranges within the
+ * fixed stronghold region instead of creating unbounded square walks.
  */
 public final class StrongholdSolver {
-	private static final int RINGS = 8;
-	private static final int SNAPPING_RADIUS = 7;
-	private static final double RING_MARGIN = 11.0;
+	private static final int RINGS = StrongholdRings.RINGS;
 	private static final int MAX_LISTED = 3;
+	private static final int GUIDANCE_LIMIT = 24;
 	private static final double MIN_SHOWN_PROBABILITY = 0.002;
 	/** No stronghold fits the bearings this badly, so the measurements disagree. */
 	private static final double MAX_FIT_SIGMA = 5.0;
-	private static final double[] INNER = new double[RINGS];
-	private static final double[] OUTER = new double[RINGS];
-	private static final double[] INNER_SQ = new double[RINGS];
-	private static final double[] OUTER_SQ = new double[RINGS];
-	private static final double[] RING_MIN_SQ = new double[RINGS];
-	private static final double[] RING_MAX_SQ = new double[RINGS];
-	private static final double[] DENSITY_FACTOR = new double[RINGS];
-	private static final int[] COUNT = new int[RINGS];
-	private static final double[] OFFSET_WEIGHT = new double[2 * SNAPPING_RADIUS + 1];
-	private static final double OFFSET_WEIGHT_SUM;
+	/**
+	 * Largest chunk-centre distance from a ring's nominal band that can still
+	 * receive positive integrated prior after rounding and biome snapping.
+	 */
+	private static final double RING_MARGIN = StrongholdRings.MAX_SHIFT;
+	private static final double ANGLE_EPSILON = 1e-9;
+	private static final double LINEAR_EPSILON = 1e-12;
+	private static final double[] SUPPORT_MIN_SQ = new double[RINGS];
+	private static final double[] SUPPORT_MAX_SQ = new double[RINGS];
 
 	static {
-		int perRing = 1;
-		int placed = 0;
 		for (int k = 0; k < RINGS; k++) {
-			perRing = perRing + 2 * perRing / (k + 1);
-			perRing = Math.min(perRing, 128 - placed);
-			placed += perRing;
-			COUNT[k] = perRing;
-			INNER[k] = 32.0 * ((4 + k * 6) - 1.25);
-			OUTER[k] = 32.0 * ((4 + k * 6) + 1.25);
-			INNER_SQ[k] = INNER[k] * INNER[k];
-			OUTER_SQ[k] = OUTER[k] * OUTER[k];
-			double min = INNER[k] - RING_MARGIN;
-			double max = OUTER[k] + RING_MARGIN;
-			RING_MIN_SQ[k] = min * min;
-			RING_MAX_SQ[k] = max * max;
-			DENSITY_FACTOR[k] = COUNT[k] / ((OUTER[k] - INNER[k]) * 2.0 * Math.PI);
+			double inner = Math.max(0.0, StrongholdRings.INNER[k] - RING_MARGIN);
+			double outer = StrongholdRings.OUTER[k] + RING_MARGIN;
+			SUPPORT_MIN_SQ[k] = inner * inner;
+			SUPPORT_MAX_SQ[k] = outer * outer;
 		}
-
-		// Biome snapping kernel, the offset probability used by Ninjabrain Bot.
-		for (int i = -26; i <= 30; i++) {
-			int offset = -(i >> 2);
-			if (offset >= -SNAPPING_RADIUS && offset <= SNAPPING_RADIUS) {
-				OFFSET_WEIGHT[offset + SNAPPING_RADIUS]++;
-			}
-		}
-		double sum = 0;
-		for (int k = -SNAPPING_RADIUS; k <= SNAPPING_RADIUS; k++) {
-			for (int l = -SNAPPING_RADIUS; l <= SNAPPING_RADIUS; l++) {
-				sum += weight(k) * weight(l);
-			}
-		}
-		OFFSET_WEIGHT_SUM = sum;
 	}
 
 	private StrongholdSolver() {
-	}
-
-	private static double weight(int offset) {
-		return OFFSET_WEIGHT[offset + SNAPPING_RADIUS];
 	}
 
 	public static final class Candidate {
@@ -106,10 +75,20 @@ public final class StrongholdSolver {
 	public static final class Result {
 		public final List<Candidate> candidates;
 		public final Candidate best;
+		/**
+		 * Highest-scoring chunks before the three-entry display list is trimmed,
+		 * for weighted movement guidance.
+		 */
+		public final List<Candidate> guidance;
 
 		Result(List<Candidate> candidates) {
+			this(candidates, candidates);
+		}
+
+		Result(List<Candidate> candidates, List<Candidate> guidance) {
 			this.candidates = candidates;
 			this.best = candidates.get(0);
+			this.guidance = guidance;
 		}
 	}
 
@@ -125,212 +104,267 @@ public final class StrongholdSolver {
 		}
 	}
 
+	/** One throw's effective blur, cone bounds, and nearest-stronghold cutoff. */
+	private static final class Measurement {
+		final EyeThrow eyeThrow;
+		final double sigma;
+		final double tolerance;
+		final double floorPlayerX;
+		final double floorPlayerZ;
+		final double boundSq;
+		final double originChunkX;
+		final double originChunkZ;
+		final boolean hasCone;
+		final double a1;
+		final double a2;
+		final double d1;
+		final double d2;
+		final double base1;
+		final double base2;
+
+		Measurement(EyeThrow eyeThrow, double configuredSigma) {
+			this.eyeThrow = eyeThrow;
+			this.sigma = eyeThrow.sigma(configuredSigma);
+			if (!Double.isFinite(sigma) || sigma <= 0.0) {
+				throw new IllegalArgumentException("Effective bearing error must be finite and positive");
+			}
+			this.tolerance = MAX_FIT_SIGMA * sigma + ANGLE_EPSILON;
+			this.floorPlayerX = Math.floor(eyeThrow.playerX);
+			this.floorPlayerZ = Math.floor(eyeThrow.playerZ);
+			double bound = StrongholdRings.maxDistanceBlocks(floorPlayerX, floorPlayerZ);
+			if (!Double.isFinite(bound) || bound < 0.0) {
+				bound = Double.POSITIVE_INFINITY;
+			}
+			this.boundSq = bound * bound;
+			this.originChunkX = eyeThrow.x / 16.0;
+			this.originChunkZ = eyeThrow.z / 16.0;
+			this.hasCone = tolerance < 89.0;
+			if (hasCone) {
+				double tangent = Math.tan(Math.toRadians(tolerance));
+				double dirX = -Math.sin(Math.toRadians(eyeThrow.angle));
+				double dirZ = Math.cos(Math.toRadians(eyeThrow.angle));
+				this.a1 = dirZ - tangent * dirX;
+				this.a2 = -dirZ - tangent * dirX;
+				this.d1 = -dirX - tangent * dirZ;
+				this.d2 = dirX - tangent * dirZ;
+				this.base1 = -originChunkX * a1;
+				this.base2 = -originChunkX * a2;
+			} else {
+				this.a1 = 0.0;
+				this.a2 = 0.0;
+				this.d1 = 0.0;
+				this.d2 = 0.0;
+				this.base1 = 0.0;
+				this.base2 = 0.0;
+			}
+		}
+	}
+
+	/** Streaming normalizer and fixed-size leaderboard; no per-chunk collections. */
+	private static final class Scorer {
+		final Measurement[] measurements;
+		final StrongholdPrior.NearestWeighting nearestWeighting;
+		final List<Scored> leaders = new ArrayList<>(GUIDANCE_LIMIT + 1);
+		double maxLogWeight = Double.NEGATIVE_INFINITY;
+		double sumExp = 0.0;
+		int scoredCount = 0;
+
+		Scorer(Measurement[] measurements, StrongholdPrior.NearestWeighting nearestWeighting) {
+			this.measurements = measurements;
+			this.nearestWeighting = nearestWeighting;
+		}
+
+		void scoreRow(int cz, int xStart, int xEnd, double allowedLo, double allowedHi) {
+			if (xStart > xEnd) {
+				return;
+			}
+			double low = Math.max(xStart, allowedLo - 1.0);
+			double high = Math.min(xEnd, allowedHi + 1.0);
+			if (low > high) {
+				return;
+			}
+			int start = (int) Math.ceil(low);
+			int end = (int) Math.floor(high);
+			for (int cx = start; cx <= end; cx++) {
+				score(cx, cz);
+			}
+		}
+
+		private void score(int cx, int cz) {
+			double cornerX = cx * 16.0;
+			double cornerZ = cz * 16.0;
+			double centerX = cornerX + 8.0;
+			double centerZ = cornerZ + 8.0;
+			double penalty = 0.0;
+			for (Measurement m : measurements) {
+				double dx = centerX - m.floorPlayerX;
+				double dz = centerZ - m.floorPlayerZ;
+				if (dx * dx + dz * dz > m.boundSq) {
+					return;
+				}
+				double delta = Angles.difference(
+						Angles.bearingOf(cornerX - m.eyeThrow.x, cornerZ - m.eyeThrow.z),
+						m.eyeThrow.angle);
+				if (Math.abs(delta) > m.tolerance) {
+					return;
+				}
+				double error = delta / m.sigma;
+				penalty += 0.5 * error * error;
+			}
+			double prior = StrongholdPrior.density(cx, cz);
+			if (!(prior > 0.0) || !Double.isFinite(prior)) {
+				return;
+			}
+			double nearest = nearestWeighting.weight(cx, cz);
+			if (!(nearest > 0.0) || !Double.isFinite(nearest)) {
+				return;
+			}
+			double logWeight = Math.log(prior) + Math.log(nearest) - penalty;
+			if (!Double.isFinite(logWeight)) {
+				return;
+			}
+			scoredCount++;
+			if (scoredCount == 1) {
+				maxLogWeight = logWeight;
+				sumExp = 1.0;
+			} else if (logWeight > maxLogWeight) {
+				sumExp = sumExp * Math.exp(maxLogWeight - logWeight) + 1.0;
+				maxLogWeight = logWeight;
+			} else {
+				sumExp += Math.exp(logWeight - maxLogWeight);
+			}
+			if (leaders.size() == GUIDANCE_LIMIT && leaders.get(GUIDANCE_LIMIT - 1).logWeight >= logWeight) {
+				return;
+			}
+			int index = 0;
+			while (index < leaders.size() && leaders.get(index).logWeight >= logWeight) {
+				index++;
+			}
+			if (index < GUIDANCE_LIMIT) {
+				leaders.add(index, new Scored(cx, cz, logWeight));
+				if (leaders.size() > GUIDANCE_LIMIT) {
+					leaders.remove(GUIDANCE_LIMIT);
+				}
+			}
+		}
+
+		Result finish() {
+			if (scoredCount == 0) {
+				return null;
+			}
+			List<Candidate> guidance = new ArrayList<>(leaders.size());
+			for (Scored chunk : leaders) {
+				guidance.add(new Candidate(chunk.chunkX, chunk.chunkZ,
+						Math.exp(chunk.logWeight - maxLogWeight) / sumExp));
+			}
+			List<Candidate> top = new ArrayList<>(MAX_LISTED);
+			for (int i = 0; i < guidance.size() && top.size() < MAX_LISTED; i++) {
+				Candidate candidate = guidance.get(i);
+				if (!top.isEmpty() && candidate.probability < MIN_SHOWN_PROBABILITY) {
+					break;
+				}
+				top.add(candidate);
+			}
+			return new Result(top, guidance);
+		}
+	}
+
 	/** Returns null for empty measurements or when no chunk fits; rejects non-finite inputs. */
 	public static Result solve(List<EyeThrow> throwsList, double sigma) {
-		if (!Double.isFinite(sigma) || sigma <= 0) {
+		if (!Double.isFinite(sigma) || sigma <= 0.0) {
 			throw new IllegalArgumentException("Bearing error must be finite and positive");
 		}
 		if (throwsList.isEmpty()) {
 			return null;
 		}
-		for (EyeThrow t : throwsList) {
+		Measurement[] measurements = new Measurement[throwsList.size()];
+		for (int i = 0; i < measurements.length; i++) {
+			EyeThrow t = throwsList.get(i);
 			if (!Double.isFinite(t.x) || !Double.isFinite(t.z) || !Double.isFinite(t.angle)
 					|| !Double.isFinite(t.playerX) || !Double.isFinite(t.playerZ)) {
 				throw new IllegalArgumentException("Throw coordinates and bearings must be finite");
 			}
+			measurements[i] = new Measurement(t, sigma);
 		}
+		// Target selection happens from the thrower's position. The latest throw is
+		// the reference for the approximate nearest-target prior; every candidate is
+		// still gated by the per-throw nearest-distance bounds above.
 		EyeThrow reference = throwsList.get(throwsList.size() - 1);
-		double maxDistance = maxDistanceBlocks(reference.playerX, reference.playerZ);
-		Set<Long> keys = collectCandidates(throwsList, sigma, maxDistance, reference);
-
-		double[] logWeights = new double[keys.size()];
-		int scoredCount = 0;
-		List<Scored> leaders = new ArrayList<>(MAX_LISTED + 1);
-		for (long key : keys) {
-			int cx = unpackX(key);
-			int cz = unpackZ(key);
-			double prior = prior(cx, cz);
-			if (prior <= 0) {
-				continue;
-			}
-			double logWeight = Math.log(prior);
-			for (EyeThrow t : throwsList) {
-				double delta = Angles.difference(Angles.bearingOf(cx * 16.0 - t.x, cz * 16.0 - t.z), t.angle);
-				double error = delta / sigma;
-				logWeight -= 0.5 * error * error;
-			}
-			if (!Double.isFinite(logWeight)) {
-				continue;
-			}
-			logWeights[scoredCount++] = logWeight;
-			int index = 0;
-			while (index < leaders.size() && leaders.get(index).logWeight >= logWeight) {
-				index++;
-			}
-			if (index < MAX_LISTED) {
-				leaders.add(index, new Scored(cx, cz, logWeight));
-				if (leaders.size() > MAX_LISTED) {
-					leaders.remove(MAX_LISTED);
-				}
-			}
-		}
-		if (scoredCount == 0) {
-			return null;
-		}
-		if (worstNormalizedError(leaders.get(0), throwsList, sigma) > MAX_FIT_SIGMA) {
-			return null;
-		}
-
-		double max = leaders.get(0).logWeight;
-		double sum = 0;
-		for (int i = 0; i < scoredCount; i++) {
-			sum += Math.exp(logWeights[i] - max);
-		}
-
-		List<Candidate> top = new ArrayList<>(MAX_LISTED);
-		for (Scored chunk : leaders) {
-			double probability = Math.exp(chunk.logWeight - max) / sum;
-			if (!top.isEmpty() && probability < MIN_SHOWN_PROBABILITY) {
-				break;
-			}
-			top.add(new Candidate(chunk.chunkX, chunk.chunkZ, probability));
-		}
-		return new Result(top);
-	}
-
-	/**
-	 * Walks every measured ray and keeps the chunks around it, so the solver only
-	 * scores a thin corridor instead of the whole ring.
-	 */
-	private static Set<Long> collectCandidates(List<EyeThrow> throwsList, double sigma, double maxDistance,
-			EyeThrow reference) {
-		Set<Long> keys = new LinkedHashSet<>();
-		double maxDistanceSquared = maxDistance * maxDistance;
-		// Include the corridor's maximum width around the outermost ring. This bounds
-		// the walk by the stronghold region, even for players far outside the rings.
-		double regionRadius = (OUTER[RINGS - 1] + RING_MARGIN + 26.0) * 16.0;
-		for (EyeThrow t : throwsList) {
-			double lateralSlope = Math.tan(Math.toRadians(Math.min(89.0, 3.0 * sigma)));
-			double dirX = -Math.sin(Math.toRadians(t.angle));
-			double dirZ = Math.cos(Math.toRadians(t.angle));
-			double originOffset = Math.hypot(t.x - reference.playerX, t.z - reference.playerZ);
-			double along = -(t.x * dirX + t.z * dirZ);
-			double perpendicular = t.x * dirZ - t.z * dirX;
-			if (Math.abs(perpendicular) > regionRadius) {
-				continue;
-			}
-			double halfChord = Math.sqrt(Math.max(0, regionRadius * regionRadius - perpendicular * perpendicular));
-			double start = Math.max(8.0, Math.floor((along - halfChord) / 8.0) * 8.0);
-			double limit = Math.min(along + halfChord, maxDistance + originOffset + 32.0);
-			int previousX = Integer.MIN_VALUE;
-			int previousZ = Integer.MIN_VALUE;
-			int previousSpan = -1;
-			for (double distance = start; distance <= limit; distance += 8.0) {
-				double px = t.x + dirX * distance;
-				double pz = t.z + dirZ * distance;
-				int baseX = (int) Math.floor(px / 16.0);
-				int baseZ = (int) Math.floor(pz / 16.0);
-				double lateral = Math.max(24.0, distance * lateralSlope);
-				int span = Math.min(24, (int) Math.ceil((lateral + 16.0) / 16.0));
-				if (baseX == previousX && baseZ == previousZ && span == previousSpan) {
+		StrongholdPrior.NearestWeighting nearestWeighting =
+				StrongholdPrior.nearestWeighting(reference.playerX, reference.playerZ);
+		Scorer scorer = new Scorer(measurements, nearestWeighting);
+		for (int ring = 0; ring < RINGS; ring++) {
+			double minSq = SUPPORT_MIN_SQ[ring];
+			double maxSq = SUPPORT_MAX_SQ[ring];
+			int zStart = (int) Math.floor(-Math.sqrt(maxSq)) - 1;
+			int zEnd = (int) Math.ceil(Math.sqrt(maxSq)) + 1;
+			for (int cz = zStart; cz <= zEnd; cz++) {
+				double zSq = (double) cz * cz;
+				if (zSq > maxSq) {
 					continue;
 				}
-				previousX = baseX;
-				previousZ = baseZ;
-				previousSpan = span;
-				for (int dx = -span; dx <= span; dx++) {
-					int cx = baseX + dx;
-					// The eye points at the nearest stronghold, so nothing farther can be the target.
-					double dxPlayer = cx * 16.0 - reference.playerX;
-					double dxPlayerSq = dxPlayer * dxPlayer;
-					if (dxPlayerSq > maxDistanceSquared) {
+				double outerX = Math.sqrt(Math.max(0.0, maxSq - zSq));
+				int outerLo = (int) Math.floor(-outerX) - 1;
+				int outerHi = (int) Math.ceil(outerX) + 1;
+
+				double allowedLo = Double.NEGATIVE_INFINITY;
+				double allowedHi = Double.POSITIVE_INFINITY;
+				for (Measurement m : measurements) {
+					double centerDz = cz * 16.0 + 8.0 - m.floorPlayerZ;
+					double remaining = m.boundSq - centerDz * centerDz;
+					if (remaining < 0.0) {
+						allowedLo = Double.POSITIVE_INFINITY;
+						allowedHi = Double.NEGATIVE_INFINITY;
+						break;
+					}
+					double reach = Math.sqrt(remaining);
+					allowedLo = Math.max(allowedLo, (m.floorPlayerX - 8.0 - reach) / 16.0);
+					allowedHi = Math.min(allowedHi, (m.floorPlayerX - 8.0 + reach) / 16.0);
+					if (!m.hasCone) {
 						continue;
 					}
-					for (int dz = -span; dz <= span; dz++) {
-						int cz = baseZ + dz;
-						double dzPlayer = cz * 16.0 - reference.playerZ;
-						if (dxPlayerSq + dzPlayer * dzPlayer > maxDistanceSquared) {
-							continue;
+					double dz = cz - m.originChunkZ;
+					double c1 = m.base1 + dz * m.d1;
+					double c2 = m.base2 + dz * m.d2;
+					if (Math.abs(m.a1) > LINEAR_EPSILON) {
+						double bound = -c1 / m.a1;
+						if (m.a1 > 0.0) {
+							allowedHi = Math.min(allowedHi, bound);
+						} else {
+							allowedLo = Math.max(allowedLo, bound);
 						}
-						if (!inAnyRing(cx, cz)) {
-							continue;
-						}
-						keys.add(pack(cx, cz));
 					}
+					if (Math.abs(m.a2) > LINEAR_EPSILON) {
+						double bound = -c2 / m.a2;
+						if (m.a2 > 0.0) {
+							allowedHi = Math.min(allowedHi, bound);
+						} else {
+							allowedLo = Math.max(allowedLo, bound);
+						}
+					}
+					if (allowedLo > allowedHi + 1e-8) {
+						break;
+					}
+				}
+				if (allowedLo > allowedHi + 1e-8) {
+					continue;
+				}
+
+				if (zSq < minSq) {
+					double innerX = Math.sqrt(minSq - zSq);
+					int innerStart = (int) Math.floor(innerX);
+					if (innerStart <= 0) {
+						scorer.scoreRow(cz, outerLo, outerHi, allowedLo, allowedHi);
+					} else {
+						// The two sides do not overlap, so a boundary chunk is never scored twice.
+						scorer.scoreRow(cz, outerLo, -innerStart, allowedLo, allowedHi);
+						scorer.scoreRow(cz, innerStart, outerHi, allowedLo, allowedHi);
+					}
+				} else {
+					scorer.scoreRow(cz, outerLo, outerHi, allowedLo, allowedHi);
 				}
 			}
 		}
-		return keys;
-	}
-
-	/** Worst normalized bearing error of a chunk across all measurements. */
-	private static double worstNormalizedError(Scored chunk, List<EyeThrow> throwsList, double sigma) {
-		double worst = 0;
-		for (EyeThrow t : throwsList) {
-			double delta = Angles.difference(
-					Angles.bearingOf(chunk.chunkX * 16.0 - t.x, chunk.chunkZ * 16.0 - t.z), t.angle);
-			worst = Math.max(worst, Math.abs(delta) / sigma);
-		}
-		return worst;
-	}
-
-	/** Largest distance (blocks) the nearest stronghold can be from the player. */
-	private static double maxDistanceBlocks(double playerX, double playerZ) {
-		double r = Math.hypot(playerX, playerZ) / 16.0;
-		double best = Double.POSITIVE_INFINITY;
-		for (int k = 0; k < RINGS; k++) {
-			double cos = Math.cos(Math.PI / COUNT[k]);
-			double inner = INNER[k] * INNER[k] + r * r - 2.0 * r * INNER[k] * cos;
-			double outer = OUTER[k] * OUTER[k] + r * r - 2.0 * r * OUTER[k] * cos;
-			best = Math.min(best, Math.sqrt(Math.max(inner, outer)));
-		}
-		return (best + Math.sqrt(2.0) * (SNAPPING_RADIUS + 0.5)) * 16.0;
-	}
-
-	private static boolean inAnyRing(int cx, int cz) {
-		double radiusSq = (double) cx * cx + (double) cz * cz;
-		for (int k = 0; k < RINGS; k++) {
-			if (radiusSq >= RING_MIN_SQ[k] && radiusSq <= RING_MAX_SQ[k]) {
-				return true;
-			}
-		}
-		return false;
-	}
-
-	/** Prior of a chunk: ring density convolved with the biome snapping kernel. */
-	private static double prior(int cx, int cz) {
-		double sum = 0;
-		for (int k = -SNAPPING_RADIUS; k <= SNAPPING_RADIUS; k++) {
-			double wk = weight(k);
-			for (int l = -SNAPPING_RADIUS; l <= SNAPPING_RADIUS; l++) {
-				sum += rawDensity(cx + k, cz + l) * wk * weight(l);
-			}
-		}
-		return sum / OFFSET_WEIGHT_SUM;
-	}
-
-	private static double rawDensity(double cx, double cz) {
-		double radiusSq = cx * cx + cz * cz;
-		for (int k = 0; k < RINGS; k++) {
-			if (radiusSq <= INNER_SQ[k]) {
-				return 0;
-			}
-			if (radiusSq < OUTER_SQ[k]) {
-				return DENSITY_FACTOR[k] / Math.sqrt(radiusSq);
-			}
-		}
-		return 0;
-	}
-
-	private static long pack(int cx, int cz) {
-		return ((long) cx << 32) ^ (cz & 0xFFFFFFFFL);
-	}
-
-	private static int unpackX(long key) {
-		return (int) (key >> 32);
-	}
-
-	private static int unpackZ(long key) {
-		return (int) key;
+		return scorer.finish();
 	}
 }

@@ -28,9 +28,23 @@ dependencies {
     testRuntimeOnly "org.junit.platform:junit-platform-launcher"
 }
 
+jar {
+    archiveClassifier = "mc${project.minecraft_version}"
+}
+
 processResources {
     inputs.property "version", project.version
-    filesMatching("fabric.mod.json") { expand "version": project.version }
+    inputs.property "minecraft_version", project.minecraft_version
+    inputs.property "modmenu_version", project.modmenu_version
+    inputs.property "cloth_config_version", project.cloth_config_version
+    filesMatching("fabric.mod.json") {
+        expand(
+            version: project.version,
+            minecraft_version: project.minecraft_version,
+            modmenu_version: project.modmenu_version,
+            cloth_config_version: project.cloth_config_version
+        )
+    }
 }
 
 java {

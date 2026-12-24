@@ -4,11 +4,24 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), with each entry additionally recording the model that made the change and the validation that was run.
 
-Changes are grouped under the Keep a Changelog change type that best matches their dominant effect and ordered newest first within each type. Version headings and comparison link references are added when a release is published; none are defined yet because the workspace is not a Git checkout with a public repository URL.
+Changes are grouped under the Keep a Changelog change type that best matches their dominant effect and ordered newest first within each type. Version headings are added when a release is published; comparison link references are omitted.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-24
+
 ### Added
+
+- **2026-12-24 - Add multi-version GitHub Actions builds and prepare the 1.0.0 release.**
+  - `.github/workflows/build.yml`: Added a matrix workflow that builds and tests Minecraft 26.1.2, 26.2, 26.3, 26.4, and 26.4.1 with compatible Fabric API, Mod Menu, and Cloth Config versions, uploads each jar, and publishes all five jars to a GitHub release when a `v*` tag is pushed.
+  - `build.gradle`: Expand Minecraft and optional dependency versions into `fabric.mod.json` and include the Minecraft version in jar names so each release artifact is distinct.
+  - `gradle.properties`: Set the independent mod version to `1.0.0`, pin Loom to `1.19.7`, and update the default 26.2 dependency versions to match CI.
+  - `src/main/resources/fabric.mod.json`: Use expanded Minecraft and optional dependency version constraints for each build.
+  - `src/main/java/com/autoeyes/EyeCommands.java`: Resolve the current screen through `Gui.screen()` on 26.2+ and the `Minecraft.screen` field on 26.1.x so the same source builds across all five supported versions.
+  - `AGENTS.md`: Document the multi-version build properties, artifact naming, workflow matrix, and tag-triggered release process.
+  - `changelog.md`: Promoted the accumulated changes to the `1.0.0` release section and recorded this task with model attribution and validation.
+  - Model: GPT-6.3 Astra (ChatFlows) (`chatflows/gpt-6.3-astra`).
+  - Validation: Ran `.\gradlew.bat build --rerun-tasks --console=plain` for all five matrix entries with their pinned dependency versions; every build passed, and the JUnit report contained 124 tests across 14 suites with zero failures or skips. Verified each jar's embedded `fabric.mod.json` version, Minecraft dependency, and optional dependency suggestions. `git diff --check` passed. GitHub Actions execution and the published release assets were not yet checked at commit time.
 
 - **2026-12-18 - Add a project .gitignore and publish the repository.**
   - `.gitignore`: Ignored Gradle and build output, the development runtime and logs, IDE metadata, local tool metadata, and operating system files so only project sources, configuration, wrapper files, and documentation are tracked.
@@ -44,6 +57,12 @@ Changes are grouped under the Keep a Changelog change type that best matches the
   - Validation: Compared the guide against the source and build configuration; checked documented project paths, source-file coverage, model attribution, and the required change-history policy. Gradle build and in-game checks were not run because only Markdown documentation changed.
 
 ### Changed
+
+- **2026-12-23 - Preserve all valid candidates in solver corridors.**
+  - `src/main/java/com/autoeyes/StrongholdSolver.java`: Widened one-ray candidate corridors to the same five-sigma bound used by fit validation and removed the fixed 24-chunk span cap, preventing plausible noisy or distant targets from being excluded before scoring.
+  - `changelog.md`: Recorded this task and its model attribution.
+  - Model: GPT-6.3 Astra (`chatflows/gpt-6.3-astra`).
+  - Validation: `.gradlew.bat test --console=plain` and `.gradlew.bat build --console=plain` passed. No interactive Fabric client check was run because no live game session was available.
 
 - **2026-12-21 - Fit each eye's full observed flight before reporting its bearing.**
   - `src/main/java/com/autoeyes/EyeTracker.java`: Continue sampling after the former eight-block threshold and complete only when the eye disappears, using a 128-sample cap for modified lifetimes.
@@ -128,6 +147,42 @@ Changes are grouped under the Keep a Changelog change type that best matches the
   - Validation: `.\gradlew.bat build --console=plain` passed; JUnit XML reports 30 tests with zero failures or errors, and `build/libs/autoeyes-26.2.jar` contains no `BoatEye` class. Searched the Java sources, resources, and documentation for remaining boat references; only earlier changelog entries retain them as history. An interactive Fabric client was not available, so manual throwing and the `/eyes` commands were not exercised in game.
 
 ### Fixed
+
+- **2026-12-23 - Make eye measurements, stronghold searches and confirmation robust to uncertain throws.**
+  - `src/main/java/com/autoeyes/AutoEyesClient.java`: Record local Overworld eye uses and let vanilla process them normally. Model: GPT-6.3 Astra (ChatFlows) (`chatflows/gpt-6.3-astra`).
+  - `src/main/java/com/autoeyes/EyeTracker.java`: Match each recent local use to one plausible spawn, prefer the nearest in the scan, and clear pending uses on reset. Model: DeepSeek V4.1 Flash (`agentrouter/deepseek-v4.1-flash`) and GPT-6.3 Astra (ChatFlows) (`chatflows/gpt-6.3-astra`).
+  - `src/main/java/com/autoeyes/PlayerPath.java`: Preserve the launch through spawn delay and only validate positions near the use in both time and space. Model: DeepSeek V4.1 Flash (`agentrouter/deepseek-v4.1-flash`) and GPT-6.3 Astra (ChatFlows) (`chatflows/gpt-6.3-astra`).
+  - `src/test/java/com/autoeyes/EyeTrackerTest.java`: Check use expiry, one-to-one matching, foreign and simultaneous eyes, corrections and resets. Model: DeepSeek V4.1 Flash (`agentrouter/deepseek-v4.1-flash`) and GPT-6.3 Astra (ChatFlows) (`chatflows/gpt-6.3-astra`).
+  - `src/test/java/com/autoeyes/PlayerPathTest.java`: Check launch timing, delayed visibility, projection, noisy flights and later crossings. Model: DeepSeek V4.1 Flash (`agentrouter/deepseek-v4.1-flash`) and GPT-6.3 Astra (ChatFlows) (`chatflows/gpt-6.3-astra`).
+  - `src/main/java/com/autoeyes/EyeSession.java`: Sample corrected positions, validate and weight flights, coordinate ordered searches and protect arrival from stale results. Model: GPT-6.3 Astra (ChatFlows) (`chatflows/gpt-6.3-astra`).
+  - `src/main/java/com/autoeyes/LineFit.java`: Derive a per-flight angular error floor from packet resolution, residuals, baseline and sample spacing so usable partial flights contribute less and unreliable tracks are rejected. Model: DeepSeek V4.1 Flash (`agentrouter/deepseek-v4.1-flash`) and GPT-6.3 Astra (ChatFlows) (`chatflows/gpt-6.3-astra`).
+  - `src/test/java/com/autoeyes/LineFitTest.java`: Check full, short, sparse, noisy and malformed samples and invariance under rotation, translation and reversal. Model: DeepSeek V4.1 Flash (`agentrouter/deepseek-v4.1-flash`) and GPT-6.3 Astra (ChatFlows) (`chatflows/gpt-6.3-astra`).
+  - `src/test/java/com/autoeyes/MinecraftMechanicsTest.java`: Replay local uses and corrected positions through disappearance, including batched, omitted and dropped updates, partial observations and close targets. Model: DeepSeek V4.1 Flash (`agentrouter/deepseek-v4.1-flash`) and GPT-6.3 Astra (ChatFlows) (`chatflows/gpt-6.3-astra`).
+  - `src/main/java/com/autoeyes/EyeThrow.java`: Preserve the measurement-specific minimum error when settings change and distinguish the fitted origin from the player's position for distances. Model: GPT-6.3 Astra (ChatFlows) (`chatflows/gpt-6.3-astra`).
+  - `src/main/java/com/autoeyes/StrongholdRings.java`: Account for the final ring's missing slot and share rounding and snapping bounds so valid distant chunks stay in the search. Model: DeepSeek V4.1 Flash (`agentrouter/deepseek-v4.1-flash`) and GPT-6.3 Astra (ChatFlows) (`chatflows/gpt-6.3-astra`).
+  - `src/test/java/com/autoeyes/StrongholdRingsTest.java`: Check the 72-degree gap, seed 75, negative coordinates and nearest-center bounds on randomized worlds. Model: DeepSeek V4.1 Flash (`agentrouter/deepseek-v4.1-flash`).
+  - `src/main/java/com/autoeyes/StrongholdSolver.java`: Replace unbounded walks with ring rows clipped by each distance disk and bearing cone, apply effective errors and nearest weighting, and normalize before selecting movement and chat candidates. Model: DeepSeek V4.1 Flash (`agentrouter/deepseek-v4.1-flash`) and GPT-6.3 Astra (ChatFlows) (`chatflows/gpt-6.3-astra`).
+  - `src/test/java/com/autoeyes/StrongholdSolverTest.java`: Cover distant and off-axis cones, outer geometry, filtered rankings, effective errors and snapped boundary candidates. Model: DeepSeek V4.1 Flash (`agentrouter/deepseek-v4.1-flash`) and GPT-6.3 Astra (ChatFlows) (`chatflows/gpt-6.3-astra`).
+  - `src/main/java/com/autoeyes/StrongholdPrior.java`: Integrate density over rounded chunk cells, cache snapped rows and allow for rounding and biome shifts when estimating nearest-target probability. Model: DeepSeek V4.1 Flash (`agentrouter/deepseek-v4.1-flash`) and GPT-6.3 Astra (ChatFlows) (`chatflows/gpt-6.3-astra`).
+  - `src/test/java/com/autoeyes/StrongholdPriorTest.java`: Check boundary mass, symmetry, ring totals and nearest weighting at positive and negative coordinates. Model: DeepSeek V4.1 Flash (`agentrouter/deepseek-v4.1-flash`) and GPT-6.3 Astra (ChatFlows) (`chatflows/gpt-6.3-astra`).
+  - `src/main/java/com/autoeyes/EyeConfig.java`: Default new configurations to a 0.01-degree error based on simulated full flights. Model: GPT-6.3 Astra (ChatFlows) (`chatflows/gpt-6.3-astra`).
+  - `src/main/java/com/autoeyes/ClothScreen.java`: Explain the minimum error and quality adjustment in settings. Model: GPT-6.3 Astra (ChatFlows) (`chatflows/gpt-6.3-astra`).
+  - `src/test/java/com/autoeyes/EyeConfigTest.java`: Check defaulting, non-finite fallback and preservation of saved errors. Model: GPT-6.3 Astra (ChatFlows) (`chatflows/gpt-6.3-astra`).
+  - `src/main/java/com/autoeyes/ChatReporter.java`: Show precise bearings, conflicting throws, target changes and clickable next-throw destinations relative to the current player. Model: GPT-6.3 Astra (ChatFlows) (`chatflows/gpt-6.3-astra`).
+  - `src/main/java/com/autoeyes/SearchQueue.java`: Serialize background calculations with client-thread reports and detach old histories on reset. Model: GPT-6.3 Astra (ChatFlows) (`chatflows/gpt-6.3-astra`).
+  - `src/test/java/com/autoeyes/SearchQueueTest.java`: Exercise reset while work is pending, ordered undo and recovery after a failed solve. Model: GPT-6.3 Astra (ChatFlows) (`chatflows/gpt-6.3-astra`).
+  - `src/main/java/com/autoeyes/Confirmation.java`: Track the currently confirmed chunk and revoke it when confidence falls. Model: DeepSeek V4.1 Flash (`agentrouter/deepseek-v4.1-flash`).
+  - `src/main/java/com/autoeyes/ThrowHistory.java`: Try new measurements provisionally, reject impossible rays, and switch only when two compatible conflicting throws are separated within the search limit. Model: DeepSeek V4.1 Flash (`agentrouter/deepseek-v4.1-flash`) and GPT-6.3 Astra (ChatFlows) (`chatflows/gpt-6.3-astra`).
+  - `src/test/java/com/autoeyes/ThrowHistoryTest.java`: Exercise outlier recovery, changed targets, movement limits, settings changes, undo and invalid inputs. Model: DeepSeek V4.1 Flash (`agentrouter/deepseek-v4.1-flash`) and GPT-6.3 Astra (ChatFlows) (`chatflows/gpt-6.3-astra`).
+  - `src/test/java/com/autoeyes/ConfirmationTest.java`: Check re-announcement, threshold edits and correct arrival gating. Model: DeepSeek V4.1 Flash (`agentrouter/deepseek-v4.1-flash`).
+  - `src/main/java/com/autoeyes/ThrowGuidance.java`: Compare weighted pairwise separation on both sides, stop at 98% of possible credit to limit detours, and check rounded destinations against movement and reset limits. Model: DeepSeek V4.1 Flash (`agentrouter/deepseek-v4.1-flash`) and GPT-6.3 Astra (ChatFlows) (`chatflows/gpt-6.3-astra`).
+  - `src/test/java/com/autoeyes/ThrowGuidanceTest.java`: Cover limited movement, weighted direction choice, unreachable splits and diagonal rounding. Model: DeepSeek V4.1 Flash (`agentrouter/deepseek-v4.1-flash`) and GPT-6.3 Astra (ChatFlows) (`chatflows/gpt-6.3-astra`).
+  - `src/test/java/com/autoeyes/PredictionPipelineTest.java`: Reproduce confidence loss and undo with actual bearings, and follow the suggested move under the smallest reset setting. Model: GPT-6.3 Astra (ChatFlows) (`chatflows/gpt-6.3-astra`).
+  - `AGENTS.md`: Update the source map, tracking and fit requirements, background search lifecycle, solver conventions and configuration guidance. Model: GPT-6.3 Astra (ChatFlows) (`chatflows/gpt-6.3-astra`).
+  - `docs/verification.md`: Document the measurement and solver assumptions, simulated results and live calibration checks using known targets and debug fit data. Model: GPT-6.3 Astra (ChatFlows) (`chatflows/gpt-6.3-astra`).
+  - `changelog.md`: Recorded this task and its model attribution. Model: GPT-6.3 Astra (ChatFlows) (`chatflows/gpt-6.3-astra`).
+  - Model: DeepSeek V4.1 Flash (`agentrouter/deepseek-v4.1-flash`) and GPT-6.3 Astra (ChatFlows) (`chatflows/gpt-6.3-astra`).
+  - Validation: Verified the local use callback, entity spawn and position codec against cached Fabric and Minecraft 26.2 bytecode. After resolving the missing fit method and local-use test fixture, `.\gradlew.bat build --rerun-tasks --console=plain` passed all 124 tests across 14 suites with no skips. Checked the client metadata, version and all main classes in `build/libs/autoeyes-26.2.jar`. `git diff --check` passed and all 32 changed paths were accounted for. Seven exhaustive comparisons matched the solver's best chunk and probability. At 0.01 degrees the external replay ranked 1,000/1,000 same-target pairs correctly, 952 at or above 90% confidence, excluding 54 target switches. Sparse replays passed at 1, 8 and 16 ticks for target distances from 0.5 to 1,800 blocks. Both world-edge probes completed; the 500-world guidance simulation stayed inside the reset distance. Live multiplayer calibration, interactive chat, settings, optional-mod combinations and session transitions were not checked because no interactive Fabric session was available.
 
 - **2026-12-22 - Address PR review findings and harden launch-anchor and identity tests.**
   - `src/main/java/com/autoeyes/LineFit.java`: Added `project` to place the validated launch estimate on the fitted ray, removing solver-origin bearing disagreement for positions accepted within the 0.35-block tolerance.
