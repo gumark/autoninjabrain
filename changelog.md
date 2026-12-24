@@ -148,6 +148,12 @@ Changes are grouped under the Keep a Changelog change type that best matches the
 
 ### Fixed
 
+- **2026-12-24 - Give the release job repository context for GitHub CLI.**
+  - `.github/workflows/build.yml`: Set `GH_REPO` on the release publishing step so `gh release create` and `gh release upload` work after downloading artifacts without a checkout.
+  - `changelog.md`: Recorded this release-job fix, model attribution, and validation.
+  - Model: GPT-6.3 Astra (ChatFlows) (`chatflows/gpt-6.3-astra`).
+  - Validation: The tag run's five matrix builds succeeded and downloaded all five jars, then failed in `gh` with `fatal: not a git repository`; confirmed the workflow YAML still parses with the expected jobs and matrix. The corrected tag run is required to verify release publication.
+
 - **2026-12-23 - Make eye measurements, stronghold searches and confirmation robust to uncertain throws.**
   - `src/main/java/com/autoeyes/AutoEyesClient.java`: Record local Overworld eye uses and let vanilla process them normally. Model: GPT-6.3 Astra (ChatFlows) (`chatflows/gpt-6.3-astra`).
   - `src/main/java/com/autoeyes/EyeTracker.java`: Match each recent local use to one plausible spawn, prefer the nearest in the scan, and clear pending uses on reset. Model: DeepSeek V4.1 Flash (`agentrouter/deepseek-v4.1-flash`) and GPT-6.3 Astra (ChatFlows) (`chatflows/gpt-6.3-astra`).
