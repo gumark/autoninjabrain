@@ -138,6 +138,19 @@ public final class ChatReporter {
 		send(player, prefix().append(text("No stronghold candidates on this bearing.", ChatFormatting.RED)));
 	}
 
+	static void searchFailed(LocalPlayer player) {
+		send(player, prefix().append(text("Could not update the prediction. Check the client log.", ChatFormatting.RED)));
+	}
+
+	static void queueFull(LocalPlayer player) {
+		send(player, prefix().append(text("Search busy. Request skipped; try again shortly.", ChatFormatting.YELLOW)));
+	}
+
+	static void historyFull(LocalPlayer player) {
+		send(player, prefix().append(text("Throw not added: history full. Use /eyes undo or /eyes reset.",
+				ChatFormatting.YELLOW)));
+	}
+
 	public static void arrived(LocalPlayer player) {
 		send(player, prefix().append(text("You are in the predicted stronghold chunk. Measurements reset.",
 				ChatFormatting.GREEN)));

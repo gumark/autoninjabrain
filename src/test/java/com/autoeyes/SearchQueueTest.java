@@ -64,4 +64,46 @@ class SearchQueueTest {
 		}
 		assertEquals(List.of(-1, 0), reports);
 	}
+
+	@Test
+	void pendingWorkIsBoundedAndRejectsSubmissionsUntilAReportCompletes() {
+		for (int i = 0; i < SearchQueue.MAX_PENDING; i++) {
+			assertTrue(queue.submit(client::add, ThrowHistory::size,
+					(search, size) -> reports.add(size), Assertions::fail));
+		}
+		assertTrue(queue.full());
+		assertTrue(queue.busy());
+		assertFalse(queue.submit(client::add, ThrowHistory::size,
+				(search, size) -> reports.add(-1), Assertions::fail));
+
+		for (int i = 0; i < SearchQueue.MAX_PENDING; i++) {
+			worker.remove().run();
+			assertTrue(queue.busy());
+			client.remove().run();
+		}
+		assertEquals(SearchQueue.MAX_PENDING, reports.size());
+		assertFalse(queue.full());
+		assertFalse(queue.busy());
+		assertTrue(queue.submit(client::add, ThrowHistory::size,
+				(search, size) -> reports.add(99), Assertions::fail));
+		worker.remove().run();
+		client.remove().run();
+		assertEquals(99, reports.getLast());
+	}
+
+	@Test
+	void aThrowingReportNotifiesFailureAndReleasesTheQueue() {
+		assertTrue(queue.submit(client::add, ThrowHistory::size, (search, size) -> {
+			throw new IllegalStateException("chat unavailable");
+		}, failure -> reports.add(-1)));
+		worker.remove().run();
+		client.remove().run();
+		assertEquals(List.of(-1), reports);
+		assertFalse(queue.busy());
+		assertTrue(queue.submit(client::add, ThrowHistory::size,
+				(search, size) -> reports.add(size), Assertions::fail));
+		worker.remove().run();
+		client.remove().run();
+		assertEquals(List.of(-1, 0), reports);
+	}
 }

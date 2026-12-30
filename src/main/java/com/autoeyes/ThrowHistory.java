@@ -11,11 +11,13 @@ import java.util.List;
  * between the two throws (the target changed).
  */
 public final class ThrowHistory {
+	/** Keep undo and every accepted constraint intact instead of silently evicting older rays. */
+	static final int MAX_ACCEPTED = 64;
 	/** Minimum movement between the pending and corroborating throws, in blocks. */
 	private static final double MIN_SWITCH_MOVEMENT = 1.0;
 
 	public enum Outcome {
-		ACCEPTED, CONFLICT, SWITCHED, RESET, INVALID
+		ACCEPTED, CONFLICT, SWITCHED, RESET, INVALID, FULL
 	}
 
 	private final List<EyeThrow> accepted = new ArrayList<>();
@@ -28,7 +30,7 @@ public final class ThrowHistory {
 	 * when the player moved more than resetDistance from the last accepted throw,
 	 * CONFLICT when the throw cannot solve with the accepted history, SWITCHED
 	 * when it confirms the pending throw as a new target after movement, and
-	 * ACCEPTED otherwise.
+	 * FULL when another consistent throw would exceed the history limit, and ACCEPTED otherwise.
 	 */
 	public Outcome add(EyeThrow t, double configuredSigma, int resetDistance) {
 		if (!validThrow(t) || !validSigma(configuredSigma) || resetDistance < 0) {
@@ -43,6 +45,10 @@ public final class ThrowHistory {
 		trial.add(t);
 		StrongholdSolver.Result solved = StrongholdSolver.solve(trial, configuredSigma);
 		if (solved != null) {
+			if (accepted.size() >= MAX_ACCEPTED) {
+				pending = null; // This throw still resolves any earlier pending anomaly.
+				return Outcome.FULL;
+			}
 			accepted.add(t);
 			result = solved;
 			pending = null;

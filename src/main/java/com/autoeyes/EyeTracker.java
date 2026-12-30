@@ -31,8 +31,6 @@ final class EyeTracker {
 	static final double SPAWN_OFFSET_PER_DELAY_TICK = 0.25;
 	/** Pending local uses retained; the oldest is dropped if the player spams uses. */
 	private static final int MAX_PENDING_USES = 8;
-	/** Ignore base corrections closer than this to the last retained sample. */
-	private static final double MIN_SAMPLE_SEPARATION = 0.004;
 
 	private final Map<UUID, Measurement> tracked = new LinkedHashMap<>();
 	// Eyes we are done with, either measured or ignored as foreign. An eye can leave
@@ -67,7 +65,7 @@ final class EyeTracker {
 		}
 	}
 
-	void observe(UUID id, double x, double z, double playerX, double playerZ) {
+	void observe(UUID id, double x, double z) {
 		Measurement measurement = tracked.get(id);
 		if (measurement != null) {
 			boolean firstObservationThisTick = !measurement.seen;
@@ -214,7 +212,7 @@ final class EyeTracker {
 			}
 			if (!samples.isEmpty()) {
 				double[] last = samples.get(samples.size() - 1);
-				if (Math.abs(last[0] - x) < MIN_SAMPLE_SEPARATION && Math.abs(last[1] - z) < MIN_SAMPLE_SEPARATION) {
+				if (Math.hypot(last[0] - x, last[1] - z) < LineFit.MIN_SAMPLE_SEPARATION) {
 					return;
 				}
 			}

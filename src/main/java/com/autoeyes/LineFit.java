@@ -10,12 +10,12 @@ import java.util.List;
 public final class LineFit {
 	/** Position packets encode each coordinate in 1/4096-block steps. */
 	private static final double PACKET_RESOLUTION = 1.0 / 4096.0;
-	/** Matches the tracker's separation for distinct observations. */
-	private static final double MIN_SAMPLE_SEPARATION = 0.004;
+	/** Minimum horizontal distance between distinct observations, in blocks. */
+	static final double MIN_SAMPLE_SEPARATION = 0.004;
 	/** Shortest flight worth treating as a bearing measurement. */
 	private static final double MIN_TRACK_LENGTH = 0.1;
-	/** Samples below this fraction of the span cannot determine a line. */
-	private static final double MIN_LEVER_FRACTION = 0.05;
+	/** Allow vanilla's small overshoot and settling, not a substantial reversal. */
+	private static final double MAX_BACKTRACK = 0.5;
 	/**
 	 * Keep the former one-degree reliability limit: a noisier fit or a wider
 	 * floor is too weak to report as a measurement.
@@ -58,6 +58,7 @@ public final class LineFit {
 		double dirX = -Math.sin(Math.toRadians(angle));
 		double dirZ = Math.cos(Math.toRadians(angle));
 		double[] along = new double[samples.size()];
+		double furthest = Double.NEGATIVE_INFINITY;
 		for (int i = 0; i < samples.size(); i++) {
 			double[] point = samples.get(i);
 			if (point == null || point.length < 2
@@ -65,8 +66,12 @@ public final class LineFit {
 				return Double.POSITIVE_INFINITY;
 			}
 			along[i] = (point[0] - x) * dirX + (point[1] - z) * dirZ;
+			if (furthest - along[i] > MAX_BACKTRACK) {
+				return Double.POSITIVE_INFINITY;
+			}
+			furthest = Math.max(furthest, along[i]);
 		}
-		// The fit must describe this exact sample list; a stale or partial list has a different baseline.
+		// Reject a partial list with a different baseline.
 		double[] first = samples.get(0);
 		double[] last = samples.get(samples.size() - 1);
 		double sampleBaseline = Math.hypot(last[0] - first[0], last[1] - first[1]);
@@ -76,7 +81,7 @@ public final class LineFit {
 		Arrays.sort(along);
 		int count = 0;
 		for (double position : along) {
-			if (count == 0 || position - along[count - 1] > MIN_SAMPLE_SEPARATION) {
+			if (count == 0 || position - along[count - 1] >= MIN_SAMPLE_SEPARATION) {
 				along[count++] = position;
 			}
 		}
@@ -104,16 +109,13 @@ public final class LineFit {
 			leverSq += offset * offset;
 		}
 		double lever = Math.sqrt(leverSq);
-		if (!(lever > 0.0) || !Double.isFinite(lever) || lever < MIN_LEVER_FRACTION * span) {
+		if (!(lever > 0.0) || !Double.isFinite(lever)) {
 			return Double.POSITIVE_INFINITY;
 		}
 		if (Math.toDegrees(Math.atan2(rmsResidual, baseline)) > MAX_FIT_ERROR_DEGREES) {
 			return Double.POSITIVE_INFINITY;
 		}
 		double residualAngle = Math.toDegrees(Math.atan2(RESIDUAL_SCALE * rmsResidual, lever));
-		if (!(residualAngle <= MAX_FIT_ERROR_DEGREES)) {
-			return Double.POSITIVE_INFINITY;
-		}
 
 		int[] bins = new int[DISTRIBUTION_BINS];
 		for (int i = 0; i < count; i++) {
@@ -157,21 +159,28 @@ public final class LineFit {
 
 	/** Returns null when the samples cannot support a reliable line. */
 	public static LineFit fit(List<double[]> samples) {
-		int n = samples.size();
-		if (n < 4) {
+		return fit(samples, Double.NaN, Double.NaN);
+	}
+
+	/** Constrain TLS to the full-precision spawn only when it matches the captured use exactly. */
+	static LineFit fit(List<double[]> samples, double useX, double useZ) {
+		if (samples == null || samples.size() < 4) {
 			return null;
 		}
+		int n = samples.size();
+		double[] first = samples.getFirst();
 		double sumX = 0;
 		double sumZ = 0;
 		for (double[] p : samples) {
-			if (!Double.isFinite(p[0]) || !Double.isFinite(p[1])) {
+			if (p == null || p.length < 2 || !Double.isFinite(p[0]) || !Double.isFinite(p[1])) {
 				return null;
 			}
-			sumX += p[0];
-			sumZ += p[1];
+			sumX += p[0] - first[0];
+			sumZ += p[1] - first[1];
 		}
-		double cx = sumX / n;
-		double cz = sumZ / n;
+		boolean fixed = first[0] == useX && first[1] == useZ;
+		double cx = fixed ? useX : first[0] + sumX / n;
+		double cz = fixed ? useZ : first[1] + sumZ / n;
 
 		double sxx = 0;
 		double szz = 0;
@@ -188,7 +197,6 @@ public final class LineFit {
 		double dirX = Math.cos(theta);
 		double dirZ = Math.sin(theta);
 
-		double[] first = samples.get(0);
 		double[] last = samples.get(n - 1);
 		double baseline = Math.hypot(last[0] - first[0], last[1] - first[1]);
 		if (baseline == 0 || !Double.isFinite(baseline)) {

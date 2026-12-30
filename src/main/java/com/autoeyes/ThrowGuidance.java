@@ -77,7 +77,7 @@ public record ThrowGuidance(int x, int z) {
 		if (maxScore <= 0) {
 			return null;
 		}
-		double needed = Math.max(MIN_SEPARATION, SEPARATION_SIGMAS * sigma);
+		double needed = Math.max(MIN_SEPARATION, SEPARATION_SIGMAS * last.sigma(sigma));
 		double[] bearings = new double[count];
 		double bestScore = score(last.playerX, last.playerZ, cornerX, cornerZ, weights, needed, bearings);
 		if (bestScore >= maxScore - SCORE_EPSILON) {
@@ -85,7 +85,7 @@ public record ThrowGuidance(int x, int z) {
 			return null;
 		}
 
-		double radians = Math.toRadians(last.angle);
+		double radians = Math.toRadians(Angles.difference(last.angle, 0.0));
 		double dirX = -Math.sin(radians);
 		double dirZ = Math.cos(radians);
 		double[] sideX = {dirZ, -dirZ};

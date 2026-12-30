@@ -18,7 +18,7 @@ class EyeTrackerTest {
 			if (tick > 0) {
 				tracker.beginTick();
 			}
-			tracker.observe(id, 10 + tick, 20, 10, 20);
+			tracker.observe(id, 10 + tick, 20);
 			assertTrue(tracker.endTick().isEmpty());
 		}
 		tracker.beginTick();
@@ -45,11 +45,11 @@ class EyeTrackerTest {
 			assertTrue(tracker.endTick().isEmpty());
 		}
 		tracker.beginTick();
-		tracker.observe(id, 10.8, 20.2, 12, 21);
+		tracker.observe(id, 10.8, 20.2);
 		assertTrue(tracker.endTick().isEmpty());
 		for (int tick = 1; tick < 8; tick++) {
 			tracker.beginTick();
-			tracker.observe(id, 10.8 + tick * 0.5, 20.2, 12, 21);
+			tracker.observe(id, 10.8 + tick * 0.5, 20.2);
 			assertTrue(tracker.endTick().isEmpty());
 		}
 		tracker.beginTick();
@@ -72,11 +72,11 @@ class EyeTrackerTest {
 		// The client use callback runs during the client tick, before the end-of-tick scan.
 		tracker.usedEye(10, 20);
 		tracker.beginTick();
-		tracker.observe(id, 10.25, 20.1, 10, 20);
+		tracker.observe(id, 10.25, 20.1);
 		assertTrue(tracker.endTick().isEmpty());
 		for (int tick = 1; tick < 6; tick++) {
 			tracker.beginTick();
-			tracker.observe(id, 10.25 + tick * 0.4, 20.1, 10, 20);
+			tracker.observe(id, 10.25 + tick * 0.4, 20.1);
 			assertTrue(tracker.endTick().isEmpty());
 		}
 		tracker.beginTick();
@@ -96,7 +96,7 @@ class EyeTrackerTest {
 			if (tick == 0) {
 				tracker.usedEye(0, 0);
 			}
-			tracker.observe(id, tick * 0.5, 0, 0, 0);
+			tracker.observe(id, tick * 0.5, 0);
 			List<EyeTracker.Measurement> completed = tracker.endTick();
 			if (tick < EyeTracker.MAX_TRACKED_TICKS - 1) {
 				assertTrue(completed.isEmpty());
@@ -121,7 +121,7 @@ class EyeTrackerTest {
 			if (tick > 0) {
 				tracker.beginTick();
 			}
-			tracker.observe(id, tick, 0, 0, 0);
+			tracker.observe(id, tick, 0);
 			if (tick == 2) {
 				tracker.discardMeasurements();
 			}
@@ -140,11 +140,11 @@ class EyeTrackerTest {
 		assertTrue(tracker.endTick().isEmpty());
 		tracker.discardMeasurements();
 		tracker.beginTick();
-		tracker.observe(id, 0.1, 0, 0, 0);
+		tracker.observe(id, 0.1, 0);
 		assertTrue(tracker.endTick().isEmpty());
 		for (int tick = 1; tick < 10; tick++) {
 			tracker.beginTick();
-			tracker.observe(id, 0.1 + tick * 0.5, 0, 0, 0);
+			tracker.observe(id, 0.1 + tick * 0.5, 0);
 			assertTrue(tracker.endTick().isEmpty());
 		}
 		tracker.beginTick();
@@ -163,8 +163,8 @@ class EyeTrackerTest {
 			if (tick > 0) {
 				tracker.beginTick();
 			}
-			tracker.observe(first, tick * 0.5, 0, 0, 0);
-			tracker.observe(second, 0, tick * 0.5, 0, 0);
+			tracker.observe(first, tick * 0.5, 0);
+			tracker.observe(second, 0, tick * 0.5);
 			assertTrue(tracker.endTick().isEmpty());
 		}
 		tracker.beginTick();
@@ -186,13 +186,30 @@ class EyeTrackerTest {
 			if (tick > 0) {
 				tracker.beginTick();
 			}
-			tracker.observe(id, tick < 5 ? 0 : 4, 0, 0, 0);
+			tracker.observe(id, tick < 5 ? 0 : 4, 0);
 			assertTrue(tracker.endTick().isEmpty());
 		}
 		tracker.beginTick();
 		List<EyeTracker.Measurement> measurements = tracker.endTick();
 		assertEquals(1, measurements.size());
 		assertEquals(2, measurements.get(0).samples.size());
+	}
+
+	@Test
+	void diagonalSpacingUsesEuclideanDistance() {
+		EyeTracker tracker = new EyeTracker();
+		UUID id = UUID.randomUUID();
+		tracker.beginTick();
+		tracker.usedEye(0, 0);
+		tracker.observe(id, 0, 0);
+		assertTrue(tracker.endTick().isEmpty());
+		tracker.beginTick();
+		tracker.observe(id, 0.003, 0.003);
+		assertTrue(tracker.endTick().isEmpty());
+		tracker.beginTick();
+		List<EyeTracker.Measurement> completed = tracker.endTick();
+		assertEquals(1, completed.size());
+		assertEquals(2, completed.get(0).samples.size());
 	}
 
 	@Test
@@ -206,7 +223,7 @@ class EyeTrackerTest {
 			if (tick > 0) {
 				tracker.beginTick();
 			}
-			tracker.observe(id, corrections[Math.min(tick / 4, corrections.length - 1)], 0, 0, 0);
+			tracker.observe(id, corrections[Math.min(tick / 4, corrections.length - 1)], 0);
 			assertTrue(tracker.endTick().isEmpty());
 		}
 		tracker.beginTick();
@@ -226,7 +243,7 @@ class EyeTrackerTest {
 			if (tick > 0) {
 				tracker.beginTick();
 			}
-			tracker.observe(id, tick * 0.1, 0, 0, 0);
+			tracker.observe(id, tick * 0.1, 0);
 			assertTrue(tracker.endTick().isEmpty());
 		}
 		tracker.beginTick();
@@ -237,7 +254,7 @@ class EyeTrackerTest {
 		tracker.usedEye(0, 0);
 		for (int tick = 6; tick < 6 + EyeTracker.MAX_TRACKED_TICKS; tick++) {
 			tracker.beginTick();
-			tracker.observe(id, tick * 0.1, 0, 0, 0);
+			tracker.observe(id, tick * 0.1, 0);
 			assertTrue(tracker.endTick().isEmpty());
 		}
 	}
@@ -248,7 +265,7 @@ class EyeTrackerTest {
 		UUID id = UUID.randomUUID();
 		tracker.beginTick();
 		tracker.usedEye(0, 0);
-		tracker.observe(id, 0, 0, 0, 0);
+		tracker.observe(id, 0, 0);
 		tracker.discardMeasurements();
 		assertTrue(tracker.endTick().isEmpty());
 		tracker.beginTick();
@@ -256,7 +273,7 @@ class EyeTrackerTest {
 		tracker.usedEye(0, 0);
 		for (int tick = 0; tick < 10; tick++) {
 			tracker.beginTick();
-			tracker.observe(id, tick * 0.1, 0, 0, 0);
+			tracker.observe(id, tick * 0.1, 0);
 			assertTrue(tracker.endTick().isEmpty());
 		}
 		tracker.beginTick();
@@ -281,7 +298,7 @@ class EyeTrackerTest {
 			if (tick > 0) {
 				tracker.beginTick();
 			}
-			tracker.observe(oldest, tick * 0.5, 0, 0, 0);
+			tracker.observe(oldest, tick * 0.5, 0);
 			assertTrue(tracker.endTick().isEmpty());
 		}
 		tracker.beginTick();
@@ -296,7 +313,7 @@ class EyeTrackerTest {
 			if (tick > 0) {
 				tracker.beginTick();
 			}
-			tracker.observe(newest, tick * 0.5, 0, 0, 0);
+			tracker.observe(newest, tick * 0.5, 0);
 			assertTrue(tracker.endTick().isEmpty());
 		}
 	}
@@ -314,7 +331,7 @@ class EyeTrackerTest {
 			// The eye flies along the line through the local player at (0, 0), but it
 			// started 48 blocks away and cannot have been spawned by this local use.
 			int correction = tick / 4;
-			tracker.observe(foreign, 48.0 - correction * 0.5, 0, 0, 0);
+			tracker.observe(foreign, 48.0 - correction * 0.5, 0);
 			assertTrue(tracker.endTick().isEmpty());
 		}
 		tracker.beginTick();
@@ -328,13 +345,13 @@ class EyeTrackerTest {
 		UUID local = UUID.randomUUID();
 		tracker.beginTick();
 		tracker.usedEye(10, 20);
-		tracker.observe(foreign, 58, 20, 10, 20);
-		tracker.observe(local, 10.2, 20.1, 10, 20);
+		tracker.observe(foreign, 58, 20);
+		tracker.observe(local, 10.2, 20.1);
 		assertTrue(tracker.endTick().isEmpty());
 		for (int tick = 1; tick < 8; tick++) {
 			tracker.beginTick();
-			tracker.observe(foreign, 58 - tick * 0.5, 20, 10, 20);
-			tracker.observe(local, 10.2 + tick * 0.5, 20.1, 10, 20);
+			tracker.observe(foreign, 58 - tick * 0.5, 20);
+			tracker.observe(local, 10.2 + tick * 0.5, 20.1);
 			assertTrue(tracker.endTick().isEmpty());
 		}
 		tracker.beginTick();
@@ -349,7 +366,7 @@ class EyeTrackerTest {
 		UUID foreign = UUID.randomUUID();
 		for (int tick = 0; tick < 3; tick++) {
 			tracker.beginTick();
-			tracker.observe(foreign, tick * 0.2, 0, 0, 0);
+			tracker.observe(foreign, tick * 0.2, 0);
 			assertTrue(tracker.endTick().isEmpty());
 		}
 		for (int tick = 3; tick < 10; tick++) {
@@ -357,7 +374,7 @@ class EyeTrackerTest {
 			if (tick == 3) {
 				tracker.usedEye(0, 0);
 			}
-			tracker.observe(foreign, 0.4 + (tick - 3) * 0.2, 0, 0, 0);
+			tracker.observe(foreign, 0.4 + (tick - 3) * 0.2, 0);
 			assertTrue(tracker.endTick().isEmpty());
 		}
 		tracker.beginTick();
@@ -371,7 +388,7 @@ class EyeTrackerTest {
 			if (tick > 0) {
 				tracker.beginTick();
 			}
-			tracker.observe(local, 5 + tick * 0.5, 5, 5, 5);
+			tracker.observe(local, 5 + tick * 0.5, 5);
 			assertTrue(tracker.endTick().isEmpty());
 		}
 		tracker.beginTick();
@@ -393,8 +410,8 @@ class EyeTrackerTest {
 			if (tick > 0) {
 				tracker.beginTick();
 			}
-			tracker.observe(extra, 0.2 + tick * 0.5, 0.2, 0, 0);
-			tracker.observe(real, tick * 0.5, 0, 0, 0);
+			tracker.observe(extra, 0.2 + tick * 0.5, 0.2);
+			tracker.observe(real, tick * 0.5, 0);
 			assertTrue(tracker.endTick().isEmpty());
 		}
 		tracker.beginTick();
@@ -414,11 +431,11 @@ class EyeTrackerTest {
 		}
 		tracker.beginTick();
 		UUID id = UUID.randomUUID();
-		tracker.observe(id, 0, 0, 0, 0);
+		tracker.observe(id, 0, 0);
 		assertTrue(tracker.endTick().isEmpty());
 		for (int tick = 1; tick < 10; tick++) {
 			tracker.beginTick();
-			tracker.observe(id, tick * 0.5, 0, 0, 0);
+			tracker.observe(id, tick * 0.5, 0);
 			assertTrue(tracker.endTick().isEmpty());
 		}
 		tracker.beginTick();
@@ -437,11 +454,11 @@ class EyeTrackerTest {
 		tracker.beginTick();
 		UUID id = UUID.randomUUID();
 		// Five blocks matches the early vanilla drift across a maximum-length delay.
-		tracker.observe(id, 5.0, 0, 0, 0);
+		tracker.observe(id, 5.0, 0);
 		assertTrue(tracker.endTick().isEmpty());
 		for (int tick = 1; tick < 12; tick++) {
 			tracker.beginTick();
-			tracker.observe(id, 5.0 + tick * 0.5, 0, 0, 0);
+			tracker.observe(id, 5.0 + tick * 0.5, 0);
 			assertTrue(tracker.endTick().isEmpty());
 		}
 		tracker.beginTick();
@@ -461,7 +478,7 @@ class EyeTrackerTest {
 			if (tick > 0) {
 				tracker.beginTick();
 			}
-			tracker.observe(id, 2.5 + tick * 0.5, 0, 0, 0);
+			tracker.observe(id, 2.5 + tick * 0.5, 0);
 			assertTrue(tracker.endTick().isEmpty());
 		}
 		tracker.beginTick();
@@ -472,7 +489,7 @@ class EyeTrackerTest {
 	private static void remember(EyeTracker tracker, UUID id) {
 		tracker.beginTick();
 		tracker.usedEye(0, 0);
-		tracker.observe(id, 0, 0, 0, 0);
+		tracker.observe(id, 0, 0);
 		tracker.discardMeasurements();
 		tracker.endTick();
 	}

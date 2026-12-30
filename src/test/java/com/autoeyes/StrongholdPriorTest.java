@@ -98,4 +98,13 @@ class StrongholdPriorTest {
 		assertThrows(IllegalArgumentException.class,
 				() -> StrongholdPrior.nearestWeighting(0, Double.POSITIVE_INFINITY));
 	}
+
+	@Test
+	void diskOverlapIsAccurateForASmallLensFarFromTheOrigin() {
+		// Reference: numerical integration of the vertical overlap chord, refined
+		// with 1,000, 4,000, 16,000 and 64,000 Simpson panels to 3041.98247.
+		assertEquals(3041.9825, StrongholdPrior.overlapArea(1512.0, 1_000_000.0, 998_500.0), 0.001);
+		assertEquals(Math.PI * 100.0 * 100.0, StrongholdPrior.overlapArea(100.0, 20.0, 500.0), 1e-10);
+		assertEquals(0.0, StrongholdPrior.overlapArea(100.0, 250.0, 150.0), 0.0);
+	}
 }

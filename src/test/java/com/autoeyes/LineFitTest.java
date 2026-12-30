@@ -118,6 +118,43 @@ class LineFitTest {
 	}
 
 	@Test
+	void exactSpawnAnchorImprovesAShortQuantizedFit() {
+		double bearing = 37.0;
+		double dirX = -Math.sin(Math.toRadians(bearing));
+		double dirZ = Math.cos(Math.toRadians(bearing));
+		List<double[]> samples = new ArrayList<>();
+		for (int i = 0; i < 8; i++) {
+			double along = i / 7.0;
+			samples.add(new double[]{
+					Math.round(dirX * along * 4096.0) / 4096.0,
+					Math.round(dirZ * along * 4096.0) / 4096.0});
+		}
+		samples.set(0, new double[]{0.0, 0.0});
+		LineFit free = LineFit.fit(samples);
+		LineFit anchored = LineFit.fit(samples, 0.0, 0.0);
+		assertNotNull(free);
+		assertNotNull(anchored);
+		double freeError = Math.abs(Angles.difference(free.angle, bearing));
+		double anchoredError = Math.abs(Angles.difference(anchored.angle, bearing));
+		assertTrue(anchoredError < freeError * 0.25,
+				"An exact spawn point should anchor the fit: " + anchoredError + " vs " + freeError);
+		assertEquals(0.0, anchored.x, 0.0);
+		assertEquals(0.0, anchored.z, 0.0);
+	}
+
+	@Test
+	void allowsSmallOvershootButRejectsASubstantialReversal() {
+		List<double[]> slight = samplesAlong(37, new double[]{0, 2, 4, 6, 6.2, 6.0}, 0, false);
+		List<double[]> reversed = samplesAlong(37, new double[]{0, 2, 4, 6, 7, 6.4}, 0, false);
+		LineFit slightFit = LineFit.fit(slight);
+		LineFit reversedFit = LineFit.fit(reversed);
+		assertNotNull(slightFit);
+		assertNotNull(reversedFit);
+		assertTrue(Double.isFinite(slightFit.minimumError(slight)));
+		assertTrue(Double.isInfinite(reversedFit.minimumError(reversed)));
+	}
+
+	@Test
 	void residualNoiseRaisesFloorUntilTrackIsRejected() {
 		double[] along = evenlySpaced(12, 12);
 		double previous = Double.NEGATIVE_INFINITY;
@@ -227,6 +264,11 @@ class LineFitTest {
 
 	@Test
 	void rejectsStationaryAndNonFiniteSamples() {
+		assertNull(LineFit.fit(null));
+		List<double[]> malformed = new ArrayList<>(List.of(new double[]{0, 0}, new double[]{1, 1},
+				new double[]{2, 2}, new double[]{3, 3}, new double[]{4, 4}));
+		malformed.set(2, null);
+		assertNull(LineFit.fit(malformed));
 		assertNull(LineFit.fit(List.of(new double[]{1, 2}, new double[]{1, 2},
 				new double[]{1, 2}, new double[]{1, 2})));
 		assertNull(LineFit.fit(List.of(new double[]{0, 0}, new double[]{1, 1},

@@ -1,6 +1,7 @@
 package com.autoeyes;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 
 /**
@@ -107,6 +108,7 @@ public final class StrongholdSolver {
 	/** One throw's effective blur, cone bounds, and nearest-stronghold cutoff. */
 	private static final class Measurement {
 		final EyeThrow eyeThrow;
+		final double bearing;
 		final double sigma;
 		final double tolerance;
 		final double floorPlayerX;
@@ -124,6 +126,7 @@ public final class StrongholdSolver {
 
 		Measurement(EyeThrow eyeThrow, double configuredSigma) {
 			this.eyeThrow = eyeThrow;
+			this.bearing = Angles.difference(eyeThrow.angle, 0.0);
 			this.sigma = eyeThrow.sigma(configuredSigma);
 			if (!Double.isFinite(sigma) || sigma <= 0.0) {
 				throw new IllegalArgumentException("Effective bearing error must be finite and positive");
@@ -141,8 +144,8 @@ public final class StrongholdSolver {
 			this.hasCone = tolerance < 89.0;
 			if (hasCone) {
 				double tangent = Math.tan(Math.toRadians(tolerance));
-				double dirX = -Math.sin(Math.toRadians(eyeThrow.angle));
-				double dirZ = Math.cos(Math.toRadians(eyeThrow.angle));
+				double dirX = -Math.sin(Math.toRadians(bearing));
+				double dirZ = Math.cos(Math.toRadians(bearing));
 				this.a1 = dirZ - tangent * dirX;
 				this.a2 = -dirZ - tangent * dirX;
 				this.d1 = -dirX - tangent * dirZ;
@@ -202,9 +205,12 @@ public final class StrongholdSolver {
 				if (dx * dx + dz * dz > m.boundSq) {
 					return;
 				}
-				double delta = Angles.difference(
-						Angles.bearingOf(cornerX - m.eyeThrow.x, cornerZ - m.eyeThrow.z),
-						m.eyeThrow.angle);
+				double rayX = cornerX - m.eyeThrow.x;
+				double rayZ = cornerZ - m.eyeThrow.z;
+				if (rayX == 0.0 && rayZ == 0.0) {
+					return; // A zero-length vector cannot explain a measured flight.
+				}
+				double delta = Angles.difference(Angles.bearingOf(rayX, rayZ), m.bearing);
 				if (Math.abs(delta) > m.tolerance) {
 					return;
 				}
@@ -277,15 +283,19 @@ public final class StrongholdSolver {
 		if (throwsList.isEmpty()) {
 			return null;
 		}
-		Measurement[] measurements = new Measurement[throwsList.size()];
-		for (int i = 0; i < measurements.length; i++) {
-			EyeThrow t = throwsList.get(i);
-			if (!Double.isFinite(t.x) || !Double.isFinite(t.z) || !Double.isFinite(t.angle)
+		// Identical observations at the same launch repeat the same codec rounding, not independent evidence.
+		record Ray(double x, double z, double bearing, double playerX, double playerZ) {}
+		var unique = new LinkedHashMap<Ray, Measurement>();
+		for (EyeThrow t : throwsList) {
+			if (t == null || !Double.isFinite(t.x) || !Double.isFinite(t.z) || !Double.isFinite(t.angle)
 					|| !Double.isFinite(t.playerX) || !Double.isFinite(t.playerZ)) {
 				throw new IllegalArgumentException("Throw coordinates and bearings must be finite");
 			}
-			measurements[i] = new Measurement(t, sigma);
+			Measurement m = new Measurement(t, sigma);
+			Ray key = new Ray(t.x, t.z, m.bearing, t.playerX, t.playerZ);
+			unique.merge(key, m, (a, b) -> a.sigma <= b.sigma ? a : b);
 		}
+		Measurement[] measurements = unique.values().toArray(Measurement[]::new);
 		// Target selection happens from the thrower's position. The latest throw is
 		// the reference for the approximate nearest-target prior; every candidate is
 		// still gated by the per-throw nearest-distance bounds above.

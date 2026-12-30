@@ -280,14 +280,14 @@ class MinecraftMechanicsTest {
 			playerPath.record(origin.x, origin.z);
 			tracker.beginTick();
 			Vec3 base = clientCodec.getBase();
-			tracker.observe(id, base.x, base.z, origin.x, origin.z);
+			tracker.observe(id, base.x, base.z);
 			assertTrue(tracker.endTick().isEmpty(), "Keep tracking while the eye is in flight");
 		}
 		tracker.beginTick();
 		List<EyeTracker.Measurement> completed = tracker.endTick();
 		assertEquals(1, completed.size(), "The eye should complete after its observed flight");
 		EyeTracker.Measurement measurement = completed.get(0);
-		LineFit fit = LineFit.fit(measurement.samples);
+		LineFit fit = LineFit.fit(measurement.samples, measurement.playerX, measurement.playerZ);
 		EyeThrow eyeThrow = fit == null ? null : EyeSession.anchoredThrow(fit, measurement, playerPath);
 		return new SimulatedFlight(measurement, fit, eyeThrow);
 	}

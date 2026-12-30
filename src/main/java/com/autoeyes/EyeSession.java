@@ -14,8 +14,6 @@ import java.util.function.Function;
 
 /** Tracks thrown eyes of ender and turns them into measurements. */
 public class EyeSession {
-	private static final double MAX_FIT_ERROR_DEGREES = 1.0;
-
 	private final EyeTracker tracker = new EyeTracker();
 	private final PlayerPath playerPath = new PlayerPath();
 	private final Confirmation confirmation = new Confirmation();
@@ -64,6 +62,9 @@ public class EyeSession {
 	}
 
 	private void refreshSettings(EyeConfig config) {
+		if (changes.full()) {
+			return; // Retry on a later tick without marking these settings as applied.
+		}
 		double sigma = config.standardDeviation;
 		boolean rescore = sigma != lastSigma;
 		if (!rescore && lastThreshold == config.confidenceThreshold && lastResetDistance == config.resetDistance) {
@@ -79,7 +80,7 @@ public class EyeSession {
 				}
 				return search.result();
 			}, (player, result) -> {
-				if (!conflict && reportedCount > 0) {
+				if (!conflict && reportedCount > 0 && sigma == EyeConfig.get().standardDeviation) {
 					showPrediction(player, result, true);
 				}
 			});
@@ -97,7 +98,7 @@ public class EyeSession {
 			}
 			// Between server corrections the entity extrapolates from quantized velocity.
 			var position = eye.getPositionCodec().getBase();
-			tracker.observe(eye.getUUID(), position.x, position.z, playerX, playerZ);
+			tracker.observe(eye.getUUID(), position.x, position.z);
 		}
 
 		for (EyeTracker.Measurement measurement : tracker.endTick()) {
@@ -106,7 +107,7 @@ public class EyeSession {
 	}
 
 	private void finish(LocalPlayer player, EyeTracker.Measurement trackedEye) {
-		LineFit fit = LineFit.fit(trackedEye.samples);
+		LineFit fit = LineFit.fit(trackedEye.samples, trackedEye.playerX, trackedEye.playerZ);
 		EyeThrow eyeThrow = fit == null ? null : anchoredThrow(fit, trackedEye, playerPath);
 		if (eyeThrow == null) {
 			ChatReporter.unreliableThrow(player, trackedEye.samples.size());
@@ -122,16 +123,16 @@ public class EyeSession {
 			EyeThrow previous = search.last();
 			double moved = previous == null ? 0.0 : Math.hypot(eyeThrow.playerX - previous.playerX,
 					eyeThrow.playerZ - previous.playerZ);
-			return new Addition(search.add(eyeThrow, sigma, resetDistance), moved);
+			return new Addition(search.add(eyeThrow, sigma, resetDistance), moved, sigma);
 		}, this::report);
 	}
 
-	private record Addition(ThrowHistory.Outcome outcome, double moved) {}
+	private record Addition(ThrowHistory.Outcome outcome, double moved, double sigma) {}
 
 	/** Anchors the validated launch candidate on the fitted ray so its origin agrees with the bearing. */
 	static EyeThrow anchoredThrow(LineFit fit, EyeTracker.Measurement trackedEye, PlayerPath playerPath) {
 		double minimumError = fit.minimumError(trackedEye.samples);
-		if (!Double.isFinite(minimumError) || minimumError < 0.0 || minimumError > MAX_FIT_ERROR_DEGREES) {
+		if (!Double.isFinite(minimumError)) {
 			return null;
 		}
 		double[] start = playerPath.findStart(fit, trackedEye.playerX, trackedEye.playerZ, trackedEye.useTick);
@@ -139,13 +140,20 @@ public class EyeSession {
 			return null;
 		}
 		double[] origin = fit.project(start[0], start[1]);
+		// A nearby eye approaching from behind also fits the infinite line, but not the launch ray.
+		double[] first = trackedEye.samples.getFirst();
+		double radians = Math.toRadians(fit.angle);
+		double forward = (first[1] - origin[1]) * Math.cos(radians) - (first[0] - origin[0]) * Math.sin(radians);
+		if (forward < -PlayerPath.MAX_LAUNCH_DISTANCE) {
+			return null;
+		}
 		return new EyeThrow(origin[0], origin[1], fit.angle, start[0], start[1], minimumError);
 	}
 
 	/** Serialize history changes with their client-thread reports. A reset detaches the old history. */
 	private <T> void enqueue(Function<ThrowHistory, T> operation, BiConsumer<LocalPlayer, T> completed) {
 		Minecraft client = Minecraft.getInstance();
-		changes.submit(client, operation, (search, value) -> {
+		boolean queued = changes.submit(client, operation, (search, value) -> {
 			if (client.level == lastLevel && client.player != null) {
 				reportedCount = search.size();
 				last = search.last();
@@ -156,13 +164,20 @@ public class EyeSession {
 			confirmation.clear();
 			AutoEyesClient.LOG.error("Could not update the stronghold prediction", failure);
 			if (client.level == lastLevel && client.player != null) {
-				ChatReporter.noCandidates(client.player);
+				ChatReporter.searchFailed(client.player);
 			}
 		});
+		if (!queued && client.player != null) {
+			ChatReporter.queueFull(client.player);
+		}
 	}
 
 	private void report(LocalPlayer player, Addition change) {
 		switch (change.outcome()) {
+			case FULL -> {
+				ChatReporter.historyFull(player);
+				return;
+			}
 			case INVALID -> {
 				if (reportedCount == 0) {
 					confirmation.clear();
@@ -193,6 +208,10 @@ public class EyeSession {
 			case ACCEPTED -> {}
 		}
 		conflict = false;
+		if (change.sigma() != EyeConfig.get().standardDeviation) {
+			confirmation.clear();
+			return; // The settings refresh will report the rescored history.
+		}
 		if (reportedCount == 1) {
 			ChatReporter.firstThrow(player, last, prediction);
 		} else {
@@ -271,7 +290,7 @@ public class EyeSession {
 			confirmation.clear();
 			conflict = false;
 			ChatReporter.undoDone(current, reportedCount);
-			if (reportedCount > 0) {
+			if (reportedCount > 0 && sigma == EyeConfig.get().standardDeviation) {
 				showPrediction(current, prediction, true);
 			}
 		});

@@ -39,6 +39,17 @@ class ThrowGuidanceTest {
 	}
 
 	@Test
+	void perFlightErrorFloorWidensTheSeparationTarget() {
+		List<StrongholdSolver.Candidate> pair = List.of(candidate(0, 100, 0.5), candidate(4, 150, 0.5));
+		EyeThrow precise = launch(0, 0, 0);
+		EyeThrow uncertain = new EyeThrow(0, 0, 0, 0, 0, 0.5);
+		assertNull(ThrowGuidance.suggest(precise, pair, 0.05, 1000));
+		ThrowGuidance move = ThrowGuidance.suggest(uncertain, pair, 0.05, 1000);
+		assertNotNull(move, "A flight floor must contribute to the separation target");
+		assertTrue(distance(move, uncertain) > 0 && distance(move, uncertain) <= 600);
+	}
+
+	@Test
 	void smallResetDistanceCapsTheMoveAndTinyResetHasNoAnswer() {
 		EyeThrow last = launch(0, 0, 0);
 		List<StrongholdSolver.Candidate> sameRay = List.of(candidate(0, 25, 0.5), candidate(0, 26, 0.5));

@@ -3,6 +3,7 @@ package com.autoeyes;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AnglesTest {
 	@Test
@@ -21,5 +22,14 @@ class AnglesTest {
 		assertEquals(270, Angles.headingFromBearing(Angles.bearingOf(-1, 0)), 1e-12);
 		assertEquals(2, Angles.difference(-179, 179), 1e-12);
 		assertEquals(-180, Angles.difference(180, 0), 1e-12);
+	}
+
+	@Test
+	void headingConversionIsPeriodicForEquivalentlyWrappedBearings() {
+		for (double bearing : new double[]{-721, -541, -181, -1, 179, 359, 539, 719}) {
+			double expected = Angles.headingFromBearing(Angles.difference(bearing, 0.0));
+			assertEquals(expected, Angles.headingFromBearing(bearing), 1e-12);
+			assertTrue(expected >= 0.0 && expected < 360.0);
+		}
 	}
 }

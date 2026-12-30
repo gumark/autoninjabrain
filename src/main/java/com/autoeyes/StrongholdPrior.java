@@ -359,44 +359,33 @@ final class StrongholdPrior {
 					- overlapArea(INNER[k] - MAX_SHIFT, playerRadius, distance);
 			return Math.clamp(area * inverseArea[k], 0.0, 1.0);
 		}
+	}
 
-		/** Intersection area of two disks. */
-		private static double overlapArea(double radius, double centerDistance, double otherRadius) {
-			if (otherRadius <= 0.0) {
-				return 0.0;
-			}
-			if (centerDistance >= radius + otherRadius) {
-				return 0.0;
-			}
-			if (otherRadius >= centerDistance + radius) {
-				return Math.PI * radius * radius;
-			}
-			if (radius >= centerDistance + otherRadius) {
-				return Math.PI * otherRadius * otherRadius;
-			}
-			double radiusSq = radius * radius;
-			double otherSq = otherRadius * otherRadius;
-			double distanceSq = centerDistance * centerDistance;
-			double alpha = Math.acos(clamp((distanceSq + radiusSq - otherSq)
-					/ (2.0 * centerDistance * radius)));
-			double beta = Math.acos(clamp((distanceSq + otherSq - radiusSq)
-					/ (2.0 * centerDistance * otherRadius)));
-			double term = (-centerDistance + radius + otherRadius)
-					* (centerDistance + radius - otherRadius)
-					* (centerDistance - radius + otherRadius)
-					* (centerDistance + radius + otherRadius);
-			return radiusSq * alpha + otherSq * beta - 0.5 * Math.sqrt(Math.max(0.0, term));
+	/** Intersection area of two disks; centerDistance is the separation of their centres. */
+	static double overlapArea(double radius, double centerDistance, double otherRadius) {
+		if (otherRadius <= 0.0) {
+			return 0.0;
 		}
-
-		private static double clamp(double value) {
-			if (value < -1.0) {
-				return -1.0;
-			}
-			if (value > 1.0) {
-				return 1.0;
-			}
-			return value;
+		if (centerDistance >= radius + otherRadius) {
+			return 0.0;
 		}
+		if (otherRadius >= centerDistance + radius) {
+			return Math.PI * radius * radius;
+		}
+		if (radius >= centerDistance + otherRadius) {
+			return Math.PI * otherRadius * otherRadius;
+		}
+		// At the world border the large disk's sector angle is tiny. Recover it
+		// from the shared chord instead of taking acos of a value nearly one.
+		double difference = centerDistance - otherRadius;
+		double sum = centerDistance + otherRadius;
+		double chordX = (difference * sum + radius * radius) / (2.0 * centerDistance);
+		double factor = Math.max(0.0, (radius - difference) * (radius + difference)
+				* (sum - radius) * (sum + radius));
+		double halfChord = Math.sqrt(factor) / (2.0 * centerDistance);
+		double alpha = Math.atan2(halfChord, chordX);
+		double beta = Math.atan2(halfChord, centerDistance - chordX);
+		return radius * radius * alpha + otherRadius * otherRadius * beta - centerDistance * halfChord;
 	}
 
 	private static final class Row {

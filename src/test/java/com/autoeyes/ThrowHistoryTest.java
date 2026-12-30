@@ -333,6 +333,44 @@ class ThrowHistoryTest {
 		assertSame(before, seeded.result());
 	}
 
+	@Test
+	void fullHistoryRejectsAdditionalConsistentThrowsWithoutLosingAcceptedData() {
+		ThrowHistory history = new ThrowHistory();
+		for (int i = 0; i < ThrowHistory.MAX_ACCEPTED; i++) {
+			assertEquals(ThrowHistory.Outcome.ACCEPTED,
+					history.add(aimAt(i * 0.05, 0, OLD_CHUNK_X, OLD_CHUNK_Z), SIGMA, RESET_DISTANCE));
+		}
+		assertEquals(ThrowHistory.MAX_ACCEPTED, history.size());
+		StrongholdSolver.Result before = history.result();
+		assertEquals(ThrowHistory.Outcome.FULL,
+				history.add(aimAt(0, 100, OLD_CHUNK_X, OLD_CHUNK_Z), SIGMA, RESET_DISTANCE));
+		assertEquals(ThrowHistory.MAX_ACCEPTED, history.size());
+		assertSame(before, history.result());
+
+		history.undo(SIGMA);
+		assertEquals(ThrowHistory.MAX_ACCEPTED - 1, history.size());
+		assertNotNull(history.result());
+	}
+
+	@Test
+	void consistentThrowAtCapacityStillResolvesThePendingAnomaly() {
+		ThrowHistory history = new ThrowHistory();
+		for (int i = 0; i < ThrowHistory.MAX_ACCEPTED; i++) {
+			assertEquals(ThrowHistory.Outcome.ACCEPTED,
+					history.add(aimAt(i * 0.05, 0, OLD_CHUNK_X, OLD_CHUNK_Z), SIGMA, RESET_DISTANCE));
+		}
+		assertEquals(ThrowHistory.Outcome.CONFLICT,
+				history.add(pendingThrow(), SIGMA, RESET_DISTANCE));
+		assertEquals(ThrowHistory.Outcome.FULL,
+				history.add(aimAt(100, 100, OLD_CHUNK_X, OLD_CHUNK_Z), SIGMA, RESET_DISTANCE));
+
+		EyeThrow corroborating = aimAt(100, -100, NEW_CHUNK_X, NEW_CHUNK_Z);
+		assertEquals(ThrowHistory.Outcome.CONFLICT,
+				history.add(corroborating, SIGMA, RESET_DISTANCE),
+				"The anomaly was resolved by the consistent throw and must not seed a switch");
+		assertEquals(ThrowHistory.MAX_ACCEPTED, history.size());
+	}
+
 	private static ThrowHistory activeHistory() {
 		ThrowHistory history = new ThrowHistory();
 		assertEquals(ThrowHistory.Outcome.ACCEPTED,

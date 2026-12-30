@@ -13,7 +13,10 @@ public final class Angles {
 
 	/** Wrapped difference a - b, in [-180, 180). */
 	public static double difference(double a, double b) {
-		double d = (a - b) % 360.0;
+		double d = a - b;
+		if (Math.abs(a) > 180.0 || Math.abs(b) > 180.0) {
+			d = (a % 360.0 - b % 360.0) % 360.0;
+		}
 		if (d >= 180.0) {
 			d -= 360.0;
 		}
@@ -37,8 +40,7 @@ public final class Angles {
 	}
 
 	public static double headingFromBearing(double bearing) {
-		double h = (bearing + 180.0) % 360.0;
-		return h < 0 ? h + 360.0 : h;
+		return difference(bearing, 0.0) + 180.0;
 	}
 
 	public static String compass(double heading) {

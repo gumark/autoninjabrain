@@ -79,7 +79,7 @@ class PlayerPathTest {
 			if (tick > 0) {
 				tracker.beginTick();
 			}
-			tracker.observe(id, 10, 20 + tick, 12, 24);
+			tracker.observe(id, 10, 20 + tick);
 			assertTrue(tracker.endTick().isEmpty());
 		}
 		tracker.beginTick();
@@ -109,7 +109,7 @@ class PlayerPathTest {
 		for (int tick = 0; tick < 15; tick++) {
 			path.record(0, 0);
 			tracker.beginTick();
-			tracker.observe(id, tick * 0.8, tick % 2 == 0 ? 0.5 : -0.5, 0, 0);
+			tracker.observe(id, tick * 0.8, tick % 2 == 0 ? 0.5 : -0.5);
 			assertTrue(tracker.endTick().isEmpty());
 		}
 		tracker.beginTick();
@@ -118,6 +118,33 @@ class PlayerPathTest {
 		assertNotNull(fit);
 		assertTrue(fit.distanceTo(0, 0) < PlayerPath.MAX_OFFSET);
 		assertNull(EyeSession.anchoredThrow(fit, flight, path));
+	}
+
+	@Test
+	void eyeApproachingFromBehindThePlayerIsNotAForwardThrow() {
+		PlayerPath path = new PlayerPath();
+		path.recordUse(0, 20);
+		path.record(0, 20);
+		EyeTracker tracker = new EyeTracker();
+		UUID id = UUID.randomUUID();
+		tracker.beginTick();
+		tracker.usedEye(0, 20);
+		for (int tick = 0; tick < 6; tick++) {
+			if (tick > 0) {
+				tracker.beginTick();
+			}
+			tracker.observe(id, 0, 18.5 + tick * 0.5);
+			assertTrue(tracker.endTick().isEmpty());
+		}
+		tracker.beginTick();
+		List<EyeTracker.Measurement> completed = tracker.endTick();
+		assertEquals(1, completed.size());
+		EyeTracker.Measurement flight = completed.get(0);
+		LineFit fit = LineFit.fit(flight.samples);
+		assertNotNull(fit);
+		assertEquals(0.0, fit.distanceTo(0, 20), 1e-9);
+		assertNull(EyeSession.anchoredThrow(fit, flight, path),
+				"A reverse track that passes the player is still not a launch from the player");
 	}
 
 	@Test
@@ -150,7 +177,7 @@ class PlayerPathTest {
 		for (int tick = 0; tick < EyeTracker.MAX_TRACKED_TICKS; tick++) {
 			path.record(++pathTick, 20);
 			tracker.beginTick();
-			tracker.observe(id, 0, 25 + tick * 0.25, 0, 20);
+			tracker.observe(id, 0, 25 + tick * 0.25);
 			List<EyeTracker.Measurement> completed = tracker.endTick();
 			if (tick < EyeTracker.MAX_TRACKED_TICKS - 1) {
 				assertTrue(completed.isEmpty());

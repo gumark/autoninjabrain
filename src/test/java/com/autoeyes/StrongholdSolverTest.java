@@ -239,6 +239,31 @@ class StrongholdSolverTest {
 		}
 	}
 
+	@Test
+	void identicalRaysDoNotDoubleCountTheSameObservation() {
+		EyeThrow ray = aimAt(0, 0, 100, 0);
+		StrongholdSolver.Result once = StrongholdSolver.solve(List.of(ray), 0.05);
+		StrongholdSolver.Result repeated = StrongholdSolver.solve(List.of(ray, ray), 0.05);
+		assertNotNull(once);
+		assertNotNull(repeated);
+		assertEquals(once.best.probability, repeated.best.probability, 1e-15);
+		assertEquals(once.guidance.size(), repeated.guidance.size());
+		for (int i = 0; i < once.guidance.size(); i++) {
+			assertEquals(once.guidance.get(i).probability, repeated.guidance.get(i).probability, 1e-15);
+		}
+	}
+
+	@Test
+	void aChunkCornerAtTheMeasuredOriginCannotExplainAZeroLengthFlight() {
+		EyeThrow atCornerOfChunk100 = new EyeThrow(1600, 0, 0, 1600, 0);
+		StrongholdSolver.Result result = StrongholdSolver.solve(List.of(atCornerOfChunk100), 0.05);
+		assertNotNull(result);
+		for (StrongholdSolver.Candidate candidate : result.guidance) {
+			assertFalse(candidate.chunkX == 100 && candidate.chunkZ == 0,
+					"A zero-length bearing is undefined and must not score its own chunk");
+		}
+	}
+
 	private static void assertFitsAll(StrongholdSolver.Result result, List<EyeThrow> throwsList,
 			double configuredSigma) {
 		for (StrongholdSolver.Candidate candidate : result.guidance) {
