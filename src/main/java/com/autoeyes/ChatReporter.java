@@ -138,10 +138,6 @@ public final class ChatReporter {
 		send(player, prefix().append(text("No stronghold candidates on this bearing.", ChatFormatting.RED)));
 	}
 
-	public static void otherDimension(LocalPlayer player, String dimension) {
-		send(player, prefix().append(text("Auto Eyes does nothing in " + dimension + ".", ChatFormatting.RED)));
-	}
-
 	public static void arrived(LocalPlayer player) {
 		send(player, prefix().append(text("You are in the predicted stronghold chunk. Measurements reset.",
 				ChatFormatting.GREEN)));

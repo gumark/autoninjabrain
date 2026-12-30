@@ -3,14 +3,11 @@ package com.autoeyes;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.projectile.EyeOfEnder;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 
-import java.util.HashSet;
-import java.util.Set;
 import java.util.concurrent.ForkJoinPool;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
@@ -21,7 +18,6 @@ public class EyeSession {
 
 	private final EyeTracker tracker = new EyeTracker();
 	private final PlayerPath playerPath = new PlayerPath();
-	private final Set<ResourceKey<Level>> warnedDimensions = new HashSet<>();
 	private final Confirmation confirmation = new Confirmation();
 	private final SearchQueue changes = new SearchQueue(ForkJoinPool.commonPool());
 
@@ -54,16 +50,11 @@ public class EyeSession {
 		LocalPlayer player = minecraft.player;
 		if (level == null || player == null) {
 			enterLevel(null);
-			warnedDimensions.clear();
 			return;
 		}
 
 		enterLevel(level);
-		ResourceKey<Level> dimension = level.dimension();
-		if (!dimension.equals(Level.OVERWORLD)) {
-			if (warnedDimensions.add(dimension)) {
-				ChatReporter.otherDimension(player, dimension.identifier().getPath().replace('_', ' '));
-			}
+		if (!level.dimension().equals(Level.OVERWORLD)) {
 			return;
 		}
 

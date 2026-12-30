@@ -8,6 +8,15 @@ Changes are grouped under the Keep a Changelog change type that best matches the
 
 ## [Unreleased]
 
+### Removed
+
+- **2026-12-29 - Remove the unsupported-dimension chat warning.**
+  - `src/main/java/com/autoeyes/EyeSession.java`: Removed the per-dimension warning state and chat notice so entering any non-Overworld dimension now silently clears state and suspends tracking.
+  - `src/main/java/com/autoeyes/ChatReporter.java`: Removed the now-unused `otherDimension` message builder.
+  - `changelog.md`: Recorded this task and its model attribution.
+  - Model: DeepSeek 4.1 Flash 1214 (`salgrouter/deepseek-4.1-flash-1214`).
+  - Validation: `.\gradlew.bat build --console=plain` passed, compiling the mod, running all 124 JUnit tests across 14 suites with zero failures or skips, and packaging the jar. No interactive Fabric client check was run because no live game session was available.
+
 ## [1.0.0] - 2026-12-24
 
 ### Added
